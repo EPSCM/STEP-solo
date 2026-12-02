@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>STEP - EPS App</title>
-    <!-- Lien vers le Manifest PWA -->
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#6366f1">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,8 +12,6 @@
 
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Librairie Scanner QR Prof -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
     <!-- Librairie html2pdf pour l'export PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
     <style>
@@ -22,6 +19,12 @@
         .rounded-btn { border-radius: 9999px; }
         body { background: linear-gradient(135deg, #f8fafc 0%, #ede9fe 50%, #fce7f3 100%); min-height: 100vh; }
         .step-gradient { background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%); }
+
+        /* Scène d'animation (vue de dessus) */
+        #anim-svg text { font-family: ui-sans-serif, system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+        #anim-svg.creation [data-foot] { cursor: grab; }
+        #anim-svg.creation.drag [data-foot] { cursor: grabbing; }
+        .beat-actif { background: rgba(99, 102, 241, 0.45); }
     </style>
 </head>
 <body class="text-gray-800 font-sans p-4 flex flex-col justify-between min-h-screen">
@@ -32,7 +35,7 @@
     </video>
 
     <!-- HEADER -->
-    <header class="flex justify-between items-center mb-4 bg-white/90 backdrop-blur p-4 rounded-xl-custom shadow-md border border-purple-100">
+    <header class="flex justify-between items-center mb-3 bg-white/90 backdrop-blur p-4 rounded-xl-custom shadow-md border border-purple-100">
         <div class="flex items-center space-x-2">
             <div class="w-10 h-10 rounded-xl-custom step-gradient flex items-center justify-center text-white shadow-md text-xl animate-bounce">
                 👟
@@ -42,10 +45,23 @@
                 <p class="text-[10px] font-bold text-purple-400 uppercase tracking-widest">Dynamic EPS</p>
             </div>
         </div>
-        <button onclick="basculerModeEnseignant()" id="btn-mode" class="text-xs bg-purple-100 text-purple-700 font-bold px-4 py-2 rounded-btn shadow-sm hover:bg-purple-200 transition">
-            👨‍🏫 Mode Prof
-        </button>
+        <span class="text-[11px] bg-purple-100 text-purple-700 font-bold px-3 py-1.5 rounded-btn">
+            EPS STEP
+        </span>
     </header>
+
+    <!-- BARRE DE NAVIGATION ÉLÈVE -->
+    <nav id="nav-eleve" class="w-full max-w-md mx-auto mb-4 grid grid-cols-3 gap-2 bg-white/80 backdrop-blur p-1.5 rounded-btn shadow-sm border border-purple-100">
+        <button type="button" onclick="afficherVueEleve('seance')" id="tab-seance" class="py-2 px-3 rounded-btn text-xs font-black transition bg-purple-600 text-white shadow">
+            🔥 Séance
+        </button>
+        <button type="button" onclick="afficherVueEleve('blocs')" id="tab-blocs" class="py-2 px-3 rounded-btn text-xs font-black transition text-purple-700 hover:bg-purple-50">
+            🧱 Mes Blocs
+        </button>
+        <button type="button" onclick="afficherVueEleve('historique')" id="tab-historique" class="py-2 px-3 rounded-btn text-xs font-black transition text-purple-700 hover:bg-purple-50">
+            📚 Séances
+        </button>
+    </nav>
 
     <!-- CONTENEUR PRINCIPAL -->
     <main id="app-container" class="w-full max-w-md mx-auto flex-1 flex flex-col justify-center">
@@ -57,10 +73,36 @@
                 <h2 class="text-2xl font-black text-purple-600">Prépare ta séance !</h2>
                 <p class="text-xs text-gray-400">Format temps : <code class="bg-purple-50 text-purple-600 px-1 py-0.5 rounded">0'45</code> ou <code class="bg-purple-50 text-purple-600 px-1 py-0.5 rounded">1'30</code></p>
             </div>
+
+            <div id="bandeau-bloc-actif" class="hidden bg-indigo-50 border border-indigo-200 text-indigo-900 p-3 rounded-xl-custom text-xs flex items-center justify-between gap-2">
+                <div>
+                    <span class="font-black">🧱 Bloc chargé :</span> <span id="nom-bloc-actif" class="font-bold"></span>
+                </div>
+                <button type="button" onclick="retirerBlocActif()" class="text-[11px] font-bold text-rose-600 hover:underline">Retirer</button>
+            </div>
             
             <div>
                 <label class="block text-xs font-bold uppercase tracking-wider text-purple-500 mb-1">Ton Prénom :</label>
-                <input type="text" id="eleve-prenom" placeholder="ex: Thomas" class="w-full px-4 py-3 bg-purple-50/50 border-2 border-purple-100 rounded-btn text-lg focus:outline-none focus:border-purple-500 font-bold">
+                <input type="text" id="eleve-prenom" placeholder="ex: Thomas" class="w-full px-4 py-2.5 bg-purple-50/50 border-2 border-purple-100 rounded-btn text-base focus:outline-none focus:border-purple-500 font-bold">
+            </div>
+
+            <!-- ÂGE ET SEXE POUR CALCUL AUTOMATIQUE DE LA FC CIBLE -->
+            <div class="grid grid-cols-2 gap-2 bg-purple-50/50 p-3 rounded-xl-custom border border-purple-100">
+                <div>
+                    <label class="block text-[10px] font-bold uppercase text-purple-600 mb-1">Ton Âge (ans) :</label>
+                    <input type="number" id="eleve-age" value="15" min="10" max="25" oninput="calculerFCCibleAuto()" class="w-full px-3 py-2 bg-white border border-purple-200 rounded-btn text-center font-black text-purple-700">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold uppercase text-purple-600 mb-1">Sexe :</label>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" onclick="setSexe('F')" id="btn-sexe-F" class="py-2 rounded-btn text-xs font-black border-2 border-pink-300 bg-pink-50 text-pink-700 transition">
+                            F (Fille)
+                        </button>
+                        <button type="button" onclick="setSexe('G')" id="btn-sexe-G" class="py-2 rounded-btn text-xs font-black border-2 border-blue-300 bg-blue-50 text-blue-700 transition">
+                            G (Garçon)
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <div>
@@ -68,25 +110,29 @@
                 <div class="grid grid-cols-3 gap-2">
                     <button type="button" onclick="setMobile('motricite')" class="mobile-btn p-3 text-xs font-extrabold rounded-xl-custom border-2 border-blue-200 bg-blue-50 text-blue-700 transition flex flex-col items-center gap-1" data-mobile="motricite">
                         <span class="text-lg">🔵</span> Motricité
+                        <span class="text-[9px] font-bold opacity-80">50–70%</span>
                     </button>
                     <button type="button" onclick="setMobile('intensite')" class="mobile-btn p-3 text-xs font-extrabold rounded-xl-custom border-2 border-red-200 bg-red-50 text-red-700 transition flex flex-col items-center gap-1" data-mobile="intensite">
                         <span class="text-lg">🔴</span> Intensité
+                        <span class="text-[9px] font-bold opacity-80">80% et +</span>
                     </button>
                     <button type="button" onclick="setMobile('duree')" class="mobile-btn p-3 text-xs font-extrabold rounded-xl-custom border-2 border-green-200 bg-green-50 text-green-700 transition flex flex-col items-center gap-1" data-mobile="duree">
                         <span class="text-lg">🟢</span> Durée
+                        <span class="text-[9px] font-bold opacity-80">70–80%</span>
                     </button>
                 </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 bg-gray-50 p-3 rounded-xl-custom border border-gray-100">
-                <div>
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">FC Cible Min (bpm)</label>
-                    <input type="number" id="fc-min" value="130" class="w-full px-3 py-2 bg-white border border-gray-200 rounded-btn text-center font-bold text-purple-600">
+            <!-- AFFICHAGE DU CALCUL AUTOMATIQUE DE LA FC CIBLE -->
+            <div class="bg-indigo-50 p-3 rounded-xl-custom border border-indigo-200 text-center space-y-1">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-indigo-500" id="detail-formule-fc">
+                    FC réserve (F) = 226 - 15 = 211 bpm • Mobile Motricité (50% à 70%)
                 </div>
-                <div>
-                    <label class="block text-[10px] font-bold text-gray-500 mb-1">FC Cible Max (bpm)</label>
-                    <input type="number" id="fc-max" value="160" class="w-full px-3 py-2 bg-white border border-gray-200 rounded-btn text-center font-bold text-purple-600">
+                <div class="text-sm font-black text-indigo-900">
+                    🎯 Zone FC Cible : <span id="affichage-fc-cible" class="text-purple-700 text-base">106 – 148 bpm</span>
                 </div>
+                <input type="hidden" id="fc-min" value="106">
+                <input type="hidden" id="fc-max" value="148">
             </div>
 
             <div id="param-filiere" class="space-y-3 bg-purple-50/60 p-4 rounded-xl-custom border border-purple-100">
@@ -96,6 +142,185 @@
             <button onclick="validerConfig()" class="w-full py-4 step-gradient text-white font-black text-lg rounded-btn shadow-xl transform active:scale-95 transition flex items-center justify-center gap-2">
                 <span>🚀 C'est parti !</span>
             </button>
+        </div>
+
+        <!-- VUE ÉLÈVE : CRÉATION & SAUVEGARDE DE BLOCS AVEC PAS DU DOCUMENT & ANIMATIONS PIED D/G -->
+        <div id="step-mes-blocs" class="hidden bg-white p-5 rounded-xl-custom shadow-2xl space-y-4 max-h-[82vh] overflow-y-auto border-2 border-purple-100">
+            <div class="text-center space-y-1">
+                <span class="text-3xl">🧱</span>
+                <h2 class="text-xl font-black text-purple-700">Mes Blocs & Pas STEP</h2>
+                <p class="text-[11px] text-gray-500">Sélectionne les pas du document ou crée ton pas en plaçant toi-même les pieds (vert = pied droit, rouge = pied gauche).</p>
+            </div>
+
+            <!-- STUDIO DE CONSTRUCTION DU BLOC + APERÇU ANIMÉ -->
+            <div class="bg-purple-50/70 p-4 rounded-xl-custom border border-purple-200 space-y-3">
+                <h3 class="text-xs font-black uppercase tracking-wider text-purple-700">➕ Composer un bloc</h3>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div class="col-span-2">
+                        <label class="block text-[11px] font-bold text-gray-600 mb-1">Nom du bloc :</label>
+                        <input type="text" id="bloc-titre" placeholder="ex: Bloc 1 - Basic + V Step" class="w-full px-3 py-2 bg-white border border-purple-200 rounded-btn text-xs font-bold">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-gray-600 mb-1">Travail :</label>
+                        <input type="text" id="bloc-temps" value="0'45" class="w-full px-3 py-2 bg-white border border-purple-200 rounded-btn text-xs font-bold text-center text-purple-700">
+                    </div>
+                </div>
+
+                <!-- SÉLECTEUR DES PAS DU DOCUMENT "LES PAS EN STEP" -->
+                <div class="bg-white p-3 rounded-xl-custom border border-purple-200 space-y-2">
+                    <div class="flex justify-between items-center">
+                        <label class="block text-[11px] font-black text-indigo-700">📋 Pas du document :</label>
+                        <select id="filtre-categorie-pas" onchange="peuplerSelectPas()" class="px-2 py-1 bg-purple-50 border border-purple-200 rounded-btn text-[10px] font-bold text-purple-700">
+                            <option value="tous">Toutes catégories</option>
+                            <option value="simples">Pas simples</option>
+                            <option value="traverses">Traversées & variations</option>
+                            <option value="alternes">Pas alternés</option>
+                            <option value="sol_renfo">Liaisons sol & renfo</option>
+                        </select>
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="select-pas-doc" onchange="mettreAJourApercuPasSelectionne()" class="flex-1 px-3 py-2 bg-purple-50/60 border border-purple-200 rounded-btn text-xs font-bold text-gray-800">
+                            <!-- Rempli par JS -->
+                        </select>
+                        <button type="button" onclick="ajouterPasSelectionneAuBloc()" class="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-btn text-xs shrink-0 transition">
+                            + Ajouter
+                        </button>
+                    </div>
+                    <div id="description-pas-doc" class="text-[11px] text-gray-600 bg-gray-50 p-2 rounded-xl-custom border border-gray-100"></div>
+                </div>
+
+                <!-- SCÈNE D'ANIMATION : VUE DE DESSUS, COMME SUR LES DESSINS DU DOCUMENT -->
+                <div class="bg-slate-900 text-white p-3 rounded-xl-custom border border-indigo-400/40 space-y-2">
+                    <div class="flex justify-between items-center gap-2 text-[10px] uppercase tracking-wider text-indigo-300 font-bold">
+                        <span class="truncate">🎬 <b id="anim-label-nom" class="text-white normal-case text-xs">Basic</b></span>
+                        <div class="flex gap-1.5 shrink-0">
+                            <button type="button" onclick="basculerDessin()" id="btn-dessin" class="px-2.5 py-1 bg-indigo-500/30 hover:bg-indigo-500/50 rounded-btn text-white text-[10px] font-bold">🖼 Dessin</button>
+                            <select id="anim-speed" onchange="changerVitesse(this.value)" class="px-1.5 py-1 bg-indigo-500/30 rounded-btn text-white text-[10px] font-bold">
+                                <option value="0.5" class="text-black">0,5×</option>
+                                <option value="1" selected class="text-black">1×</option>
+                                <option value="1.5" class="text-black">1,5×</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center gap-3 text-[10px] font-bold flex-wrap">
+                        <span class="flex items-center gap-1 text-emerald-400"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Pied DROIT (vert)</span>
+                        <span class="flex items-center gap-1 text-rose-400"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Pied GAUCHE (rouge)</span>
+                        <span class="flex items-center gap-1 text-slate-300"><span class="w-2.5 h-2.5 rounded-sm inline-block" style="background:repeating-linear-gradient(45deg,#fff 0 2px,#94a3b8 2px 4px)"></span> Touche</span>
+                    </div>
+
+                    <div class="bg-slate-800/90 rounded-xl-custom overflow-hidden">
+                        <svg id="anim-svg" viewBox="-200 -170 400 340" class="w-full block" style="touch-action:none; max-height:340px">
+                            <defs>
+                                <pattern id="hatD" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#22c55e"/><rect width="4" height="8" fill="#ffffff"/></pattern>
+                                <pattern id="hatG" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="8" height="8" fill="#ef4444"/><rect width="4" height="8" fill="#ffffff"/></pattern>
+                            </defs>
+                            <g id="g-step"></g>
+                            <g id="g-trails"></g>
+                            <g id="g-ghosts"></g>
+                            <g id="g-feet"></g>
+                        </svg>
+                    </div>
+
+                    <div id="anim-transport" class="flex justify-center gap-2">
+                        <button type="button" onclick="allerAuTempsRelatif(-1)" class="px-3 py-1.5 bg-indigo-500/30 hover:bg-indigo-500/50 rounded-btn text-xs font-black">⏮ Temps</button>
+                        <button type="button" onclick="togglePauseAnimation()" id="btn-pause-anim" class="px-4 py-1.5 bg-indigo-500 hover:bg-indigo-600 rounded-btn text-xs font-black">⏸ Pause</button>
+                        <button type="button" onclick="allerAuTempsRelatif(1)" class="px-3 py-1.5 bg-indigo-500/30 hover:bg-indigo-500/50 rounded-btn text-xs font-black">Temps ⏭</button>
+                    </div>
+
+                    <div id="anim-beats" class="space-y-1 text-[11px]"></div>
+                </div>
+
+                <!-- CRÉER SON PROPRE PAS EN MANIPULANT LES PIEDS -->
+                <div class="bg-white p-3 rounded-xl-custom border border-pink-200 space-y-2">
+                    <button type="button" id="btn-mode-creation" onclick="basculerModeCreation()" class="w-full py-2.5 bg-pink-600 hover:bg-pink-700 text-white font-black rounded-btn text-xs transition">✨ Créer mon propre pas avec les pieds</button>
+                    <div id="panneau-creation" class="hidden space-y-2">
+                        <p class="text-[11px] text-gray-600"><b>1.</b> Glisse un pied dans la scène (vert = droit, rouge = gauche). <b>2.</b> Tourne-le si besoin. <b>3.</b> Appuie sur « Valider ce temps ». Recommence pour chaque temps de ton pas.</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="btn-sel-D" onclick="creaSelect('D')" class="py-1.5 rounded-btn text-xs font-black border-2 border-emerald-400 bg-emerald-50 text-emerald-800">🟢 Pied droit</button>
+                            <button type="button" id="btn-sel-G" onclick="creaSelect('G')" class="py-1.5 rounded-btn text-xs font-black border-2 border-rose-300 bg-rose-50 text-rose-800">🔴 Pied gauche</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="creaRotation(-45)" class="py-1.5 bg-gray-100 hover:bg-gray-200 rounded-btn text-xs font-black">↺ 45°</button>
+                            <button type="button" onclick="creaRotation(45)" class="py-1.5 bg-gray-100 hover:bg-gray-200 rounded-btn text-xs font-black">↻ 45°</button>
+                            <button type="button" id="btn-touche" onclick="creaToggleTouche()" class="py-1.5 bg-gray-100 hover:bg-gray-200 rounded-btn text-xs font-black">✋ Touche : non</button>
+                        </div>
+                        <label class="flex items-center gap-2 text-[11px] font-bold text-gray-700">
+                            <input type="checkbox" id="crea-avec-step" checked onchange="creaChangerStep(this.checked)"> Avec le STEP (sinon pas au sol)
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" onclick="creaFixerDepart()" class="py-2 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 rounded-btn text-xs font-black">📍 Fixer le départ</button>
+                            <button type="button" onclick="creaValiderTemps()" class="py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-btn text-xs font-black">✅ Valider ce temps</button>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" onclick="creaAnnuler()" class="py-1.5 bg-gray-100 hover:bg-gray-200 rounded-btn text-[11px] font-bold">↩ Annuler</button>
+                            <button type="button" id="btn-crea-voir" onclick="creaVoir()" class="py-1.5 bg-purple-100 hover:bg-purple-200 text-purple-800 rounded-btn text-[11px] font-bold">▶ Voir mon pas</button>
+                            <button type="button" onclick="creaReset()" class="py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded-btn text-[11px] font-bold">🗑 Tout effacer</button>
+                        </div>
+                        <div class="flex gap-2">
+                            <input type="text" id="custom-pas-nom" placeholder="Nom de ton pas (ex: Pas croisé)" class="flex-1 px-3 py-1.5 bg-pink-50/40 border border-pink-200 rounded-btn text-xs font-bold">
+                            <button type="button" onclick="creaAjouterAuBloc()" class="px-3 py-1.5 bg-pink-600 hover:bg-pink-700 text-white font-black rounded-btn text-xs shrink-0 transition">+ Ajouter au bloc</button>
+                        </div>
+                    </div>
+                </div>
+                <!-- LISTE DES PAS COMPOSANT LE BLOC EN COURS -->
+                <div class="space-y-1.5">
+                    <div class="flex justify-between items-center">
+                        <span class="text-[11px] font-black text-purple-800">Pas inclus dans ce bloc :</span>
+                        <span class="flex gap-3"><button type="button" onclick="animerBlocEnCours()" class="text-[10px] font-bold text-indigo-600 hover:underline">🎬 Animer le bloc</button><button type="button" onclick="viderPasEnCours()" class="text-[10px] font-bold text-rose-600 hover:underline">Tout effacer</button></span>
+                    </div>
+                    <div id="pas-bloc-en-cours" class="flex flex-wrap gap-1.5 min-h-[34px] bg-white p-2 rounded-xl-custom border border-purple-200">
+                        <span class="text-[11px] text-gray-400">Aucun pas ajouté pour l'instant.</span>
+                    </div>
+                </div>
+
+                <button type="button" onclick="ajouterBloc()" class="w-full py-2.5 step-gradient text-white font-black rounded-btn shadow text-xs">
+                    💾 Enregistrer ce bloc
+                </button>
+            </div>
+
+            <!-- BLOCS SAUVEGARDÉS -->
+            <div class="space-y-2">
+                <h3 class="text-xs font-black uppercase tracking-wider text-gray-500">Blocs sauvegardés</h3>
+                <div id="liste-blocs-container" class="space-y-2">
+                    <!-- Injecté par JS -->
+                </div>
+            </div>
+        </div>
+
+        <!-- VUE ÉLÈVE : HISTORIQUE DES SÉANCES PRÉCÉDENTES -->
+        <div id="step-historique" class="hidden bg-white p-6 rounded-xl-custom shadow-2xl space-y-4 max-h-[82vh] overflow-y-auto border-2 border-purple-100">
+            <div class="text-center space-y-1">
+                <span class="text-3xl">📚</span>
+                <h2 class="text-xl font-black text-purple-700">Séances Précédentes</h2>
+                <p class="text-xs text-gray-500">Suis ta progression d'une semaine à l'autre et exporte tes bilans.</p>
+            </div>
+
+            <div id="resume-progression-container" class="bg-indigo-50 border border-indigo-200 p-3 rounded-xl-custom text-xs text-indigo-950 space-y-1">
+                <!-- Injecté par JS -->
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="exporterHistoriqueCSV()" class="py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-btn text-xs shadow transition">
+                    📊 Export CSV
+                </button>
+                <button type="button" onclick="exporterHistoriqueJSON()" class="py-2 px-3 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-btn text-xs shadow transition">
+                    💾 Export JSON
+                </button>
+            </div>
+
+            <div id="liste-historique-container" class="space-y-2">
+                <!-- Injecté par JS -->
+            </div>
+
+            <div id="detail-seance-archivee" class="hidden bg-purple-50 p-4 rounded-xl-custom border border-purple-200 space-y-2">
+                <div class="flex justify-between items-center border-b border-purple-200 pb-2">
+                    <h3 id="titre-seance-archivee" class="text-xs font-black text-purple-800"></h3>
+                    <button type="button" onclick="fermerDetailArchive()" class="text-xs font-bold text-purple-600 hover:underline">Fermer</button>
+                </div>
+                <div id="contenu-seance-archivee" class="text-xs space-y-2"></div>
+            </div>
         </div>
 
         <!-- ÉTAPE 2 : DÉCOMPTE & CHRONO SÉRIE -->
@@ -116,13 +341,11 @@
                 🧘‍♂️ Récupération & Fréquence cardiaque : <span id="chrono-recup-global" class="text-xl">0'00</span>
             </div>
 
-            <!-- SOUS-ÉTAPE FRÉQUENCE CARDIAQUE (10s de décompte) -->
             <div id="bloc-prise-pouls" class="bg-purple-50 p-4 rounded-xl-custom border border-purple-200 space-y-3 text-center">
                 <div id="titre-pouls-statut" class="font-black text-purple-700 text-sm">❤️ Prépare ta fréquence cardiaque</div>
                 <div id="cercle-pouls" class="w-24 h-24 mx-auto bg-purple-600 text-white rounded-full flex items-center justify-center text-2xl font-black shadow-inner">0'10</div>
             </div>
 
-            <!-- SOUS-ÉTAPE BILAN -->
             <div id="bloc-saisie-bilan" class="space-y-3 pt-2">
                 <h2 class="text-lg font-black text-center text-purple-600">📝 Bilan de la série</h2>
                 <div>
@@ -150,15 +373,14 @@
                 </button>
             </div>
 
-            <!-- SOUS-ÉTAPE CHOIX DU POUVOIR -->
             <div id="bloc-choix-pouvoir" class="hidden space-y-3 pt-2 text-center">
                 <span class="text-3xl">⚡</span>
                 <h2 class="text-base font-black text-purple-700">Choisis ton Pouvoir suivant</h2>
                 <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" onclick="choisirPouvoirRecup('Hauteur du step', this)" class="pouvoir-recup-btn p-3 rounded-xl-custom border-2 border-purple-200 bg-purple-50 font-bold text-purple-900 text-xs flex flex-col items-center gap-1 hover:bg-purple-100 transition"><span class="text-base">📈</span> Hauteur</button>
                     <button type="button" onclick="choisirPouvoirRecup('Renforcement musculaire', this)" class="pouvoir-recup-btn p-3 rounded-xl-custom border-2 border-purple-200 bg-purple-50 font-bold text-purple-900 text-xs flex flex-col items-center gap-1 hover:bg-purple-100 transition"><span class="text-base">💪</span> Renforcement</button>
                     <button type="button" onclick="choisirPouvoirRecup('Sauts / Sursauts', this)" class="pouvoir-recup-btn p-3 rounded-xl-custom border-2 border-purple-200 bg-purple-50 font-bold text-purple-900 text-xs flex flex-col items-center gap-1 hover:bg-purple-100 transition"><span class="text-base">🚀</span> Sauts</button>
                     <button type="button" onclick="choisirPouvoirRecup('Poids / Lest', this)" class="pouvoir-recup-btn p-3 rounded-xl-custom border-2 border-purple-200 bg-purple-50 font-bold text-purple-900 text-xs flex flex-col items-center gap-1 hover:bg-purple-100 transition"><span class="text-base">🏋️‍♂️</span> Poids</button>
+                    <button type="button" onclick="choisirPouvoirRecup('Amplitude / Bras', this)" class="pouvoir-recup-btn p-3 rounded-xl-custom border-2 border-purple-200 bg-purple-50 font-bold text-purple-900 text-xs flex flex-col items-center gap-1 hover:bg-purple-100 transition"><span class="text-base">🙌</span> Bras</button>
                 </div>
                 <div id="msg-attente-chrono" class="text-xs text-purple-500 font-bold pt-2">⏳ En attente de la fin du chrono global...</div>
             </div>
@@ -211,47 +433,22 @@
             </div>
         </div>
 
-        <!-- ÉTAPE 4 : BILAN FINAL & QR CODE / EXPORT PDF -->
+        <!-- ÉTAPE 4 : BILAN FINAL & EXPORT PDF UNIQUEMENT -->
         <div id="step-final" class="hidden bg-white p-6 rounded-xl-custom shadow-2xl text-center space-y-4 max-h-[85vh] overflow-y-auto border-2 border-pink-100">
             <span class="text-4xl">🎉</span>
             <h2 class="text-2xl font-black text-transparent bg-clip-text step-gradient">Séance Terminée !</h2>
-            <p class="text-xs text-gray-600">Voici ton bilan récapitulatif. Télécharge ton PDF ou présente ton QR code au professeur.</p>
+            <p class="text-xs text-gray-600">Ta séance est enregistrée dans ton historique. Télécharge ton bilan en PDF ci-dessous.</p>
             
             <div id="pdf-export-content" class="bg-purple-50/70 p-4 rounded-xl-custom text-left space-y-3 border border-purple-200 shadow-sm">
                 <!-- Rempli dynamiquement -->
             </div>
 
-            <button onclick="telechargerPDF()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-btn shadow-md flex items-center justify-center gap-2 transition">
-                <span>📥 Télécharger mon bilan PDF</span>
+            <button onclick="telechargerPDF()" class="w-full py-3.5 step-gradient text-white font-black rounded-btn shadow-lg flex items-center justify-center gap-2 transition">
+                <span>📥 Exporter mon bilan en PDF</span>
             </button>
-
-            <div class="bg-white p-4 rounded-xl-custom border-2 border-purple-200 shadow-inner flex flex-col items-center justify-center">
-                <p class="text-xs font-bold text-purple-700 mb-2">📲 QR Code Professeur</p>
-                <div id="qrcode" class="flex justify-center items-center my-2"></div>
-            </div>
 
             <button onclick="recommencer()" class="w-full py-3 bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold rounded-btn transition">
                 🔄 Recommencer une séance
-            </button>
-        </div>
-
-        <!-- INTERFACE ENSEIGNANT (Scanner QR) -->
-        <div id="step-enseignant" class="hidden bg-white p-6 rounded-xl-custom shadow-2xl space-y-4 border-2 border-purple-100">
-            <div class="text-center">
-                <span class="text-2xl">👨‍🏫</span>
-                <h2 class="text-xl font-black text-purple-700">Tableau de bord Prof</h2>
-                <p class="text-xs text-gray-500">Flashez le QR code d'un élève pour récupérer son bilan complet de séance.</p>
-            </div>
-            
-            <div id="reader" class="overflow-hidden rounded-xl-custom border-2 border-purple-200"></div>
-            
-            <div id="resultat-flash" class="bg-purple-50 p-4 rounded-xl-custom text-sm space-y-2 hidden border border-purple-200">
-                <h3 class="font-bold text-purple-800 border-b border-purple-200 pb-1" id="flash-titre"></h3>
-                <div id="flash-contenu" class="text-xs text-gray-700 space-y-1"></div>
-            </div>
-
-            <button onclick="fermerModeEnseignant()" class="w-full py-3 bg-gray-100 text-gray-700 font-bold rounded-btn text-sm hover:bg-gray-200 transition">
-                Retour à l'application
             </button>
         </div>
 
@@ -263,27 +460,936 @@
 
     <!-- SCRIPT LOGIQUE DE L'APPLICATION -->
     <script>
-        // Enregistrement du Service Worker pour la PWA
+        const STORAGE_KEY_BLOCS = 'step_eps_blocs_v3';
+        const STORAGE_KEY_HISTORIQUE = 'step_eps_historique_v1';
+
+        // Catalogue des pas issu de "Les pas en STEP" (Équipe EPS Camille Claudel - Fourmies)
+        // ====== CATALOGUE DES PAS — reconstruit à partir des DESSINS de "Les pas en STEP" ======
+        // Vue de dessus : STEP = rectangle (200 x 70), le haut de l'écran = devant (flèche du dessin).
+        // Vert = pied DROIT, rouge = pied GAUCHE, hachuré = touche (tap), chiffre = temps.
+        // Coordonnées : x vers la droite, y vers le bas, (0,0) = centre du STEP ; rotation en degrés (180 = dos au STEP).
+        const START_DEFAUT = { D: [22, 65, 0, 0], G: [-22, 65, 0, 0] };
+        const Dm = (x, y, r = 0, tap = 0) => ['D', x, y, r, tap];
+        const Gm = (x, y, r = 0, tap = 0) => ['G', x, y, r, tap];
+        const F = (t, ...m) => ({ t: String(t), m });
+
+        function autoTxt(fr, stepOn) {
+            return fr.m.map(([f, x, y, r, tap]) => {
+                const surStep = stepOn && Math.abs(x) <= 100 && Math.abs(y) <= 35;
+                const verbe = tap === 1 ? 'touche' : tap === 2 ? 'glisse' : 'pose';
+                return `${verbe} pied ${f === 'D' ? 'droit' : 'gauche'} ${surStep ? 'sur le STEP' : 'au sol'}`;
+            }).join(' + ');
+        }
+        function finaliserPas(p) {
+            p.txt = p.frames.map((fr, i) => (p.txt && p.txt[i]) || autoTxt(fr, p.step));
+            p.desc = p.frames.map((fr, i) => `${fr.t}. ${p.txt[i]}`).join(' • ');
+            return p;
+        }
+        function mk(id, nom, cat, frames, o = {}) {
+            return finaliserPas({ id, nom, cat, frames, start: o.start || START_DEFAUT, step: o.step !== false, bt: o.bt || 1, txt: o.txt || [] });
+        }
+        const deGenou = (arr) => arr.map(s => s.replace(/^tape pied (\w)/, 'monte le genou $1 (à la place du tap)').replace(/^tape pied/, 'monte le genou'));
+
+        const TX_BASIC = ["monte pied droit dans l'axe", "monte pied gauche à côté", "descends pied droit dans l'axe", "assemble pied gauche"];
+        const TX_L = ["monte pied D dans l'axe", "tape pied G à côté", "descends pied G sur le côté du STEP", "tape pied D au sol", "remonte pied D", "tape pied G sur le STEP", "descends derrière le STEP pied G", "assemble pied D"];
+        const TX_TAPUP = ["monte pied droit dans l'axe", "tape pied G sur le haut du STEP", "descends pied gauche dans l'axe", "assemble pied droit"];
+        const FR_TAPUP = [F(1, Dm(30, 0)), F(2, Gm(-27, 0, 0, 1)), F(3, Gm(-27, 58)), F(4, Dm(30, 58))];
+        const FR_L = [F(1, Dm(-21, -13)), F(2, Gm(-61, -13, 0, 1)), F(3, Gm(-157, -6)), F(4, Dm(-120, -5, 0, 1)), F(5, Dm(-21, 15)), F(6, Gm(-61, 15, 0, 1)), F(7, Gm(-28, 60)), F(8, Dm(32, 60))];
+
+        const PAS_DOCUMENT_STEP = [
+            // ---- Pas simples (Basic, V Step, A Step, Mambo)
+            mk('basic', 'Basic', 'simples', [F(1, Dm(22, 0)), F(2, Gm(-22, 0)), F(3, Dm(22, 65)), F(4, Gm(-22, 65))], { txt: TX_BASIC }),
+            mk('basic_turn', 'Basic turn', 'simples', [F(1, Dm(30, 0)), F(2, Gm(-26, 0)), F(3, Dm(-72, 102, 90)), F(4, Gm(-72, 61, 90))],
+                { txt: ["monte pied droit", "monte pied gauche", "descends pied droit sur le côté du STEP (¼ de tour)", "assemble pied gauche"] }),
+            mk('reverse', 'Reverse', 'simples', [F(1, Dm(-19, -3, 180)), F(2, Gm(24, -3, 180)), F(3, Dm(24, 65)), F(4, Gm(-19, 65))],
+                { txt: ["monte pied droit dos au STEP", "monte pied gauche à côté", "descends pied droit", "assemble pied gauche"] }),
+            mk('run_step', 'Run (course)', 'simples', [F(1, Dm(22, 0)), F(2, Gm(-22, 0)), F(3, Dm(22, 65)), F(4, Gm(-22, 65))], { txt: TX_BASIC, bt: 0.55 }),
+            mk('jazz_square', 'Jazz square', 'simples', [F(1, Dm(-22, -32)), F(2, Gm(-22, 32)), F(3, Dm(22, 32)), F(4, Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] },
+                txt: ["croise le pied droit devant le gauche", "recule le pied gauche", "pose le pied droit sur le côté", "assemble le pied gauche"] }),
+            mk('lunge', 'Lunge', 'simples', [F(1, Dm(23, 14)), F(2, Gm(-19, 17)), F(3, Dm(23, 65, 0, 1)), F(4, Dm(23, -14)), F(5, Gm(-19, 65, 0, 1)), F(6, Gm(-19, -14)), F(7, Dm(23, 95)), F(8, Gm(-19, 95))]),
+            mk('v_step', 'V Step', 'simples', [F(1, Dm(68, 0)), F(2, Gm(-76, 0)), F(3, Dm(22, 65)), F(4, Gm(-22, 65))],
+                { txt: ["monte pied droit sur le bord droit du STEP", "monte pied gauche sur le bord gauche", "descends pied droit dans l'axe", "assemble pied gauche"] }),
+            mk('pendulum', 'Pendulum', 'simples', [F(1, Gm(-96, 0, 0, 1), Dm(19, 0)), F(2, Gm(-21, 0), Dm(104, 0, 0, 1)), F(3, Dm(18, 65)), F(4, Gm(-21, 65))],
+                { txt: ["monte pied D, la jambe G balance à gauche (touche)", "monte pied G, la jambe D balance à droite (touche)", "descends pied D", "descends pied G"] }),
+            mk('v_turn', 'V turn', 'simples', [F(1, Dm(76, 0)), F(2, Gm(-76, 3)), F(3, Dm(-77, 103, 90)), F(4, Gm(-77, 60, 90))]),
+            mk('a_step', 'A Step', 'simples', [F(1, Dm(20, 0)), F(2, Gm(-20, 0)), F(3, Dm(68, 62)), F(4, Gm(-72, 62))],
+                { txt: ["monte pied droit au centre du STEP", "assemble pied gauche", "descends pied droit face bord droit du STEP", "descends pied gauche face bord gauche du STEP"] }),
+            mk('mambo_turn', 'Mambo turn', 'simples', [F(1, Dm(0, 5)), F(2, Gm(-19, 58)), F(3, Dm(-7, 115, 180)), F(4, Gm(23, 58))]),
+            mk('v_reverse', 'V reverse', 'simples', [F(1, Dm(-76, 0, 180)), F(2, Gm(78, 0, 180)), F(3, Dm(22, 70)), F(4, Gm(-22, 70))]),
+            mk('mambo', 'Mambo', 'simples', [F(1, Dm(9, -50)), F(2, Gm(-29, 7)), F(3, Dm(9, 59)), F(4, Gm(0, 11))], { step: false, start: { D: [22, 7, 0, 0], G: [-29, 7, 0, 0] },
+                txt: ["pose pied D dans l'axe du pied G sans monter", "appui pied G sans déplacement", "pose pied D en arrière du pied G", "appui pied G sans déplacement"] }),
+            mk('mambo_cha', 'Mambo Cha Cha Cha', 'simples', [F(1, Dm(7, 0)), F(2, Gm(-34, 64)), F('et', Gm(-9, 78)), F(3, Dm(9, 115)), F(4, Gm(37, 70))]),
+
+            // ---- Traversées & variations
+            mk('l_step', 'L Step (8 temps)', 'traverses', FR_L, { txt: TX_L }),
+            mk('l_step_genou', 'L Step genou', 'traverses', FR_L, { txt: deGenou(TX_L) }),
+            mk('l_step_traverse', 'L Step traverse', 'traverses', [F(1, Dm(-21, -12)), F(2, Gm(-61, -10, 0, 1)), F(3, Gm(-167, -8)), F(4, Dm(-128, -3, 0, 1)), F(5, Dm(57, 8)), F(6, Gm(18, -3)), F(7, Dm(162, -7)), F(8, Gm(128, -7))]),
+            mk('l_step_jazz', 'L Step Jazz square', 'traverses', [F(1, Dm(-18, -12)), F(2, Gm(-61, -10, 0, 1)), F(3, Gm(-164, -2)), F(4, Dm(-126, -2, 0, 1)), F(5, Dm(-18, 12)), F(6, Gm(36, -2)), F(7, Dm(28, 73)), F(8, Gm(-18, 73))]),
+            mk('straddle', 'Straddle (cheval - 8 temps)', 'traverses', [F(1, Dm(1, -16)), F(2, Gm(1, 16)), F(3, Dm(1, -55)), F(4, Gm(1, 58)), F(5, Dm(-28, -16)), F(6, Gm(-28, 16)), F(7, Dm(15, 88)), F(8, Gm(-30, 88))],
+                { txt: ["monte pied D de profil", "monte pied G à côté", "descends pied D à côté du STEP", "descends pied G de l'autre côté du STEP", "remonte pied D", "remonte pied G", "descends pied D de l'autre côté", "descends pied G de l'autre côté"] }),
+            mk('cheval_genou', 'Cheval genou', 'traverses', [F(1, Dm(2, -17)), F(2, Gm(2, 15, 0, 1)), F(3, Gm(1, 56)), F(4, Dm(1, -55)), F(5, Gm(-28, 15)), F(6, Dm(-29, -17, 180, 1)), F(7, Dm(16, 86)), F(8, Gm(-29, 88))]),
+            mk('cheval_demi_tour', 'Cheval ½ tour', 'traverses', [F(1, Dm(1, -13)), F(2, Gm(1, 16)), F(3, Dm(1, -55)), F(4, Gm(1, 57)), F(5, Gm(-28, 16, 180)), F(6, Dm(-28, -13, 180)), F(7, Dm(-38, -69, 180)), F(8, Gm(39, -69, 180))]),
+            mk('reverse_cheval', 'Reverse cheval', 'traverses', [F(1, Dm(-30, -11, 180)), F(2, Gm(21, -11, 180)), F(3, Dm(-4, 53)), F(4, Gm(-4, -53)), F(5, Dm(17, 16)), F(6, Gm(-27, 18)), F(7, Dm(18, 74)), F(8, Gm(-28, 74))]),
+            mk('over_the_top', 'Over the top', 'traverses', [F(1, Dm(-3, -17)), F(2, Gm(-3, 16)), F(3, Dm(-3, -91)), F(4, Gm(-3, -55))],
+                { txt: ["monte pied D", "pose pied G", "descends pied D parallèle au STEP", "assemble pied G"] }),
+            mk('accros_the_top', 'Accros the top', 'traverses', [F(1, Dm(21, 0)), F(2, Gm(-28, 0)), F(3, Dm(165, 0)), F(4, Gm(121, 0))]),
+            mk('accros_chasse', 'Accros the top chassé', 'traverses', [F(1, Dm(22, 7)), F(2, Gm(-27, 17), Dm(-27, -17, 0, 1)), F(3, Dm(160, 1)), F(4, Gm(121, 1))]),
+            mk('half_up_turn', 'Half up turn (hélico)', 'traverses', [F(1, Dm(7, 2, 180)), F(2, Gm(52, -38, 180, 1)), F(3, Gm(22, -68, 180)), F(4, Dm(-30, -68, 180))],
+                { txt: ["pose pied D avec ¼ de tour vers la D", "monte le genou G (en knee up)", "pose pied G au sol derrière le STEP", "pose pied D à côté de G"] }),
+            mk('corner_to_corner', 'Corner to corner', 'traverses', [F(1, Dm(20, -10)), F(2, Gm(-30, 10)), F(3, Dm(160, -77)), F(4, Gm(122, -50))]),
+            mk('hop_turn', 'Hop turn (pivot)', 'traverses', [F(1, Dm(6, 15, 180), Gm(52, -34, 180, 1)), F(2, Dm(15, -13, 180)), F(3, Gm(88, -64, 180)), F(4, Dm(44, -64, 180))]),
+
+            // ---- Pas alternés (Tap up, Tap down, Knee up, Heel up, Kick boxing, Leg kick : même dessin pour 4 d'entre eux)
+            mk('tap_up', 'Tap up', 'alternes', FR_TAPUP, { txt: TX_TAPUP }),
+            mk('tap_down', 'Tap down', 'alternes', [F(1, Dm(30, 0)), F(2, Gm(-28, 0)), F(3, Dm(30, 58)), F(4, Gm(-26, 58, 0, 1))],
+                { txt: ["monte pied droit dans l'axe", "monte pied gauche", "descends pied droit dans l'axe", "tape pied gauche"] }),
+            mk('knee_up', 'Knee up (genou)', 'alternes', FR_TAPUP, { txt: ["monte pied droit dans l'axe", "pousse sur la jambe D et monte genou G", "descends pied gauche dans l'axe", "assemble pied droit"] }),
+            mk('heel_up', 'Heel up (talon)', 'alternes', FR_TAPUP, { txt: ["monte pied droit dans l'axe", "pousse sur la jambe D et monte talon G à la fesse G", "descends pied gauche dans l'axe", "assemble pied droit"] }),
+            mk('leg_kick', 'Leg kick', 'alternes', FR_TAPUP, { txt: ["monte pied droit dans l'axe", "écarte/ramène jambe G tendue (côté, devant ou derrière)", "descends pied gauche dans l'axe", "assemble pied droit"] }),
+            mk('repeaters_x3', 'Repeaters x3', 'alternes', [F(1, Dm(-56, -7)), F(2, Gm(-116, 6, 0, 1)), F(3, Gm(-33, 65)), F(4, Gm(-116, 6, 0, 1)), F(5, Gm(-33, 65)), F(6, Gm(-116, 6, 0, 1)), F(7, Gm(-33, 65)), F(8, Dm(33, 59))],
+                { txt: ["pose pied D sur le STEP", "lève genou G (ou kick, side leg, talon-fesse)", "pose pied G au sol", "lève genou G", "pose pied G au sol", "lève genou G", "pose pied G au sol", "pose pied D au sol"] }),
+            mk('kick_boxing', 'Kick boxing', 'alternes', FR_TAPUP, { txt: ["monte pied droit dans l'axe", "pousse sur la jambe D et donne un coup de pied gauche devant", "descends pied gauche dans l'axe", "assemble pied droit"] }),
+            mk('genou_twist', 'Genou twist genou', 'alternes', [F(1, Dm(-41, -9)), F(2, Gm(-111, -2, 0, 1)), F(3, Gm(-122, 64)), F(4, Dm(-81, 49, 0, 1)), F(5, Dm(-22, 12)), F(6, Gm(-81, 12, 0, 1)), F(7, Gm(-29, 59)), F(8, Dm(31, 59))],
+                { txt: ["monte pied D sur le côté G", "pousse sur la jambe D et monte genou G", "pose pied G en arrière du STEP en gardant le pied D sur le STEP", "twist genou D vers genou G en levant le talon D", "repose pied D sur le STEP"] }),
+            mk('charleston', 'Charleston', 'alternes', [F(1, Dm(-57, -8)), F(2, Gm(-91, 13, 0, 1)), F(3, Gm(-29, 59)), F(4, Dm(15, 99)), F(5, Dm(-57, -8)), F(6, Gm(-91, 13, 0, 1)), F(7, Gm(-29, 59)), F(8, Dm(32, 59))],
+                { txt: ["monte le pied D sur le côté G du STEP", "fais un tap avec le pied G", "descends le pied G pour rejoindre la position de départ", "descends le pied D plus loin que le pied G", "remonte le pied D sur le STEP", "refais un tap avec le pied G", "descends le pied G au sol", "descends le pied D au sol"] }),
+
+            // ---- Liaisons au sol (dessins sans STEP)
+            mk('marche_sol', 'Marche (au sol)', 'sol_renfo', [F(1, Dm(22, 0)), F(2, Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["marche sur place : pied droit", "marche sur place : pied gauche"] }),
+            mk('run_sol', 'Run (course au sol)', 'sol_renfo', [F(1, Dm(22, 0)), F(2, Gm(-22, 0))], { step: false, bt: 0.45, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["cours sur place : pied droit", "cours sur place : pied gauche"] }),
+            mk('grapevine', 'Grapevine', 'sol_renfo', [F(1, Dm(-47, 0)), F(2, Gm(14, 16)), F(3, Dm(94, 0)), F(4, Gm(60, 0))], { step: false, start: { D: [-90, 0, 0, 0], G: [-124, 0, 0, 0] },
+                txt: ["décale le pied D sur la droite", "croise le pied G derrière le D", "pose le pied D à droite", "rassemble le pied G"] }),
+            mk('criss_cross', 'Criss cross', 'sol_renfo', [F(1, Dm(-62, -41), Gm(-87, -5)), F(2, Dm(12, 0), Gm(-12, 0)), F(1, Gm(58, -41), Dm(88, -5)), F(2, Dm(12, 0), Gm(-12, 0))], { step: false, start: { D: [12, 0, 0, 0], G: [-12, 0, 0, 0] },
+                txt: ["avec un saut, croise les deux pieds (D devant)", "en sautant, reviens en position de départ", "avec un saut, croise les deux pieds (G devant)", "en sautant, reviens en position de départ"] }),
+            mk('square', 'Square', 'sol_renfo', [F(1, Dm(-35, -32)), F(2, Gm(35, -32)), F(3, Dm(35, 33)), F(4, Gm(-35, 33))], { step: false, start: { D: [35, 33, 0, 0], G: [-35, 33, 0, 0] },
+                txt: ["avance le pied D", "croise le pied G devant le D", "recule le pied D derrière le G", "décale le pied G à gauche du pied D"] }),
+            mk('slide', 'Slide', 'sol_renfo', [F(1, Dm(61, 0)), F(2, Gm(28, 0, 0, 2))], { step: false, start: { D: [-70, 0, 0, 0], G: [-104, 0, 0, 0] }, txt: ["décale le pied D à droite", "fais glisser le pied G vers l'autre"] }),
+
+            // ---- Renforcement (les documents montrent des photos : mouvements des pieds simplifiés en vue de dessus)
+            mk('squat_sautes', 'Squat sautés', 'sol_renfo', [F(1, Dm(30, 0), Gm(-30, 0)), F(2, Dm(22, 0), Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["flexion : pieds écartés largeur d'épaules", "impulsion : saut, pieds serrés"] }),
+            mk('pompes', 'Pompes', 'sol_renfo', [F(1, Dm(12, 0), Gm(-12, 0)), F(2, Dm(12, 0), Gm(-12, 0))], { step: false, start: { D: [12, 0, 0, 0], G: [-12, 0, 0, 0] }, txt: ["descends : pieds joints, gainage", "remonte : pieds joints, gainage"] }),
+            mk('jumping_jack', 'Jumping jack', 'sol_renfo', [F(1, Dm(60, 0), Gm(-60, 0)), F(2, Dm(14, 0), Gm(-14, 0))], { step: false, start: { D: [14, 0, 0, 0], G: [-14, 0, 0, 0] }, txt: ["saute pieds écartés", "saute pieds serrés"] }),
+            mk('fentes', 'Fentes', 'sol_renfo', [F(1, Dm(22, -45)), F(2, Dm(22, 0)), F(3, Gm(-22, -45)), F(4, Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] },
+                txt: ["fente : pied D devant", "reviens pied D", "fente : pied G devant", "reviens pied G"] }),
+            mk('sauts', 'Sauts', 'sol_renfo', [F(1, Dm(22, -60), Gm(-22, -60)), F(2, Dm(22, 0), Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["saute vers l'avant", "saute en revenant"] }),
+            mk('burpees', 'Burpees', 'sol_renfo', [F(1, Dm(22, 0), Gm(-22, 0)), F(2, Dm(22, 55), Gm(-22, 55)), F(3, Dm(22, 0), Gm(-22, 0)), F(4, Dm(22, 0), Gm(-22, 0))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] },
+                txt: ["accroupi, mains au sol", "jambes en arrière : planche", "reviens accroupi", "extension : saut"] }),
+            mk('iceman', 'Iceman', 'sol_renfo', [F(1, Dm(60, 0), Gm(-5, -12)), F(2, Gm(-60, 0), Dm(5, -12))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["patineur : pousse sur la gauche, glisse à droite", "patineur : pousse sur la droite, glisse à gauche"] })
+        ];
+
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('./sw.js')
-                    .then((reg) => console.log('Service Worker enregistré avec succès:', reg.scope))
-                    .catch((err) => console.log('Échec de l\'enregistrement du Service Worker:', err));
+                    .then((reg) => console.log('Service Worker enregistré:', reg.scope))
+                    .catch((err) => console.log('Erreur Service Worker:', err));
             });
         }
 
+        let sexeActif = 'F';
         let mobileActif = 'motricite';
         let configEleve = {};
+        let blocActif = null;
+        let pasBlocEnCours = [];
+        let animEnPause = false;
         let serieActuelle = 1;
         let ressentiActuel = 'Moyen';
         let pouvoirActuel = 'Aucun';
         let historiqueSeries = [];
         let wakeLock = null;
-        let html5QrCodeScanner = null;
         let timerRecupGlobal = null;
         let tempsRecupRestant = 0;
         let chronoRecupEpuise = false;
         let audioCtx = null;
+
+        function setSexe(sexe) {
+            sexeActif = sexe;
+            const btnF = document.getElementById('btn-sexe-F');
+            const btnG = document.getElementById('btn-sexe-G');
+            if (sexe === 'F') {
+                btnF.classList.add('ring-4', 'ring-pink-400', 'bg-pink-100');
+                btnG.classList.remove('ring-4', 'ring-blue-400', 'bg-blue-100');
+            } else {
+                btnG.classList.add('ring-4', 'ring-blue-400', 'bg-blue-100');
+                btnF.classList.remove('ring-4', 'ring-pink-400', 'bg-pink-100');
+            }
+            calculerFCCibleAuto();
+        }
+
+        function calculerFCCibleAuto() {
+            const ageInput = parseInt(document.getElementById('eleve-age').value);
+            const age = isNaN(ageInput) || ageInput < 5 ? 15 : ageInput;
+            const base = sexeActif === 'F' ? 226 : 220;
+            const fcReserve = base - age;
+
+            let pctMin = 0.50;
+            let pctMax = 0.70;
+            let labelMobile = 'Motricité (50% à 70%)';
+
+            if (mobileActif === 'intensite') {
+                pctMin = 0.80;
+                pctMax = 1.00;
+                labelMobile = 'Intensité (80% et +)';
+            } else if (mobileActif === 'duree') {
+                pctMin = 0.70;
+                pctMax = 0.80;
+                labelMobile = 'Durée (70% à 80%)';
+            }
+
+            const fcMin = Math.round(fcReserve * pctMin);
+            const fcMax = Math.round(fcReserve * pctMax);
+
+            document.getElementById('fc-min').value = fcMin;
+            document.getElementById('fc-max').value = fcMax;
+            document.getElementById('detail-formule-fc').innerText =
+                `FC réserve (${sexeActif}) = ${base} - ${age} = ${fcReserve} bpm • ${labelMobile}`;
+            document.getElementById('affichage-fc-cible').innerText =
+                mobileActif === 'intensite' ? `${fcMin} bpm et + (jusqu'à ${fcMax} bpm)` : `${fcMin} – ${fcMax} bpm`;
+        }
+
+        function peuplerSelectPas() {
+            const cat = document.getElementById('filtre-categorie-pas').value;
+            const select = document.getElementById('select-pas-doc');
+            const liste = cat === 'tous' ? PAS_DOCUMENT_STEP : PAS_DOCUMENT_STEP.filter(p => p.cat === cat);
+            select.innerHTML = liste.map(p => `<option value="${p.id}">${p.nom}</option>`).join('');
+            mettreAJourApercuPasSelectionne();
+        }
+
+        // ====== MOTEUR D'ANIMATION (vue de dessus) ======
+        const $id = (id) => document.getElementById(id);
+        const COL_PIED = { D: '#22c55e', G: '#ef4444' };
+        const cacheTimeline = new WeakMap();
+        const eng = { pas: null, playlist: null, plIdx: 0, tb: 0, playing: true, speed: 1, dessin: false, last: 0, mode: 'lecture', curBeat: -2, plLabel: '' };
+        const crea = { feet: null, start: null, prev: null, frames: [], sel: 'D', step: true };
+        const DUREE_MOUVEMENT = 0.7; // part du temps consacrée au déplacement du pied
+
+        const cap = (s) => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+        const ease = (t) => t * t * (3 - 2 * t);
+        const lerp = (a, b, t) => a + (b - a) * t;
+        const clone = (o) => JSON.parse(JSON.stringify(o));
+
+        function resoudrePas(p) {
+            if (p && p.frames) { if (!p.txt || !p.start) { p.start = p.start || clone(START_DEFAUT); p.step = p.step !== false; p.bt = p.bt || 1; p.txt = []; finaliserPas(p); } return p; }
+            return PAS_DOCUMENT_STEP.find(x => p && x.id === p.id) || PAS_DOCUMENT_STEP.find(x => p && x.nom === p.nom) || PAS_DOCUMENT_STEP[0];
+        }
+
+        function preparer(p) {
+            let c = cacheTimeline.get(p);
+            if (c) return c;
+            const st = [{ D: p.start.D.slice(), G: p.start.G.slice() }];
+            const mv = [];
+            p.frames.forEach((fr, k) => {
+                const prev = st[k];
+                const cur = { D: prev.D.slice(), G: prev.G.slice() };
+                const moved = {};
+                fr.m.forEach(([f, x, y, r, tap]) => { cur[f] = [x, y, r || 0, tap || 0]; moved[f] = true; });
+                st.push(cur);
+                mv.push(moved);
+            });
+            c = { st, mv };
+            cacheTimeline.set(p, c);
+            return c;
+        }
+
+        function piedSVG(f, lab, tap) {
+            const c = COL_PIED[f];
+            const fill = tap === 1 ? `url(#hat${f})` : c;
+            return `<rect x="-15" y="-15" width="30" height="30" rx="5" fill="${fill}" stroke="#111" stroke-width="2"/>
+                <path d="M-9,-15 Q0,-27 9,-15 Z" fill="${c}" stroke="#111" stroke-width="2"/>
+                <text y="6" text-anchor="middle" font-size="${String(lab).length > 2 ? 11 : 15}" font-weight="800" fill="#111" stroke="#fff" stroke-width="3" paint-order="stroke">${lab}</text>`;
+        }
+        function gPied(f, pos, lab, opts = {}) {
+            const [x, y, r, tap] = pos;
+            const sc = opts.sc || 1;
+            const attr = opts.foot ? `data-foot="${f}"` : '';
+            const ring = opts.sel ? `<circle r="26" fill="none" stroke="#facc15" stroke-width="2.5" stroke-dasharray="5 4"/>` : '';
+            return `<g ${attr} opacity="${opts.op ?? 1}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(r || 0).toFixed(1)}) scale(${sc.toFixed(3)})">${ring}${piedSVG(f, lab, tap)}</g>`;
+        }
+        function dessinerStep(visible) {
+            $id('g-step').innerHTML = visible ? `
+                <path d="M-11,-48 L0,-68 L11,-48 L4,-48 L4,-38 L-4,-38 L-4,-48 Z" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5" opacity=".75"/>
+                <rect x="-100" y="-35" width="200" height="70" rx="6" fill="rgba(99,102,241,.18)" stroke="#cbd5e1" stroke-width="4"/>
+                <text x="0" y="5" text-anchor="middle" font-size="13" font-weight="800" fill="#a5b4fc" letter-spacing="4" opacity=".6">STEP</text>` : '';
+        }
+
+        // Fantômes (empreintes numérotées) : on regroupe ceux qui sont au même endroit ("2/4/6")
+        function grouperFantomes(liste) {
+            const map = new Map();
+            liste.forEach(g => {
+                const key = `${g.f}|${Math.round(g.pos[0])}|${Math.round(g.pos[1])}|${Math.round(g.pos[2])}`;
+                if (!map.has(key)) map.set(key, { ...g, labs: [g.lab] });
+                else { const m = map.get(key); m.labs.push(g.lab); m.op = Math.max(m.op, g.op); m.pos = g.pos; }
+            });
+            return [...map.values()];
+        }
+
+        function etatScene(p, tb, dessin) {
+            const { st, mv } = preparer(p);
+            const N = p.frames.length;
+            const feet = {}, ghosts = [], trails = [];
+            let q = 0;
+            if (!dessin && tb > N + 0.5) q = Math.min(1, (tb - (N + 0.5)) / 0.5);
+
+            ['D', 'G'].forEach(f => {
+                let pos = st[0][f].slice(), lift = 0, lab = f;
+                for (let k = 0; k < N; k++) {
+                    if (!mv[k][f]) continue;
+                    if (tb < k) break;
+                    const pr = Math.min(1, (tb - k) / DUREE_MOUVEMENT);
+                    const a = st[k][f], b = st[k + 1][f], e = ease(pr);
+                    lab = p.frames[k].t;
+                    if (pr < 1) {
+                        pos = [lerp(a[0], b[0], e), lerp(a[1], b[1], e), lerp(a[2], b[2], e), b[3]];
+                        lift = Math.sin(Math.PI * pr);
+                        break;
+                    }
+                    pos = b.slice();
+                }
+                if (q > 0) {
+                    const s0 = st[0][f];
+                    pos = [lerp(pos[0], s0[0], ease(q)), lerp(pos[1], s0[1], ease(q)), lerp(pos[2], s0[2], ease(q)), q > 0.5 ? 0 : pos[3]];
+                    if (q > 0.5) lab = f;
+                }
+                feet[f] = { pos, lift, lab };
+            });
+
+            let derniere = -1;
+            for (let k = 0; k < N; k++) if (tb >= k + DUREE_MOUVEMENT) derniere = k;
+            p.frames.forEach((fr, k) => {
+                fr.m.forEach(([f]) => {
+                    const done = dessin || tb >= k + DUREE_MOUVEMENT;
+                    if (done) {
+                        ghosts.push({ f, pos: st[k + 1][f], lab: fr.t, op: (dessin ? 1 : (k === derniere ? 0.85 : 0.5)) * (1 - q) });
+                    }
+                    const mvt = fr.m.find(m => m[0] === f);
+                    if (mvt[4] === 2 && (dessin || tb > k)) trails.push({ f, a: st[k][f], b: st[k + 1][f], pr: dessin ? 1 : Math.min(1, (tb - k) / DUREE_MOUVEMENT), op: 1 - q });
+                });
+            });
+            return { feet, ghosts: grouperFantomes(ghosts), trails, N };
+        }
+
+        function dessinerEtat(s, dessin) {
+            $id('g-trails').innerHTML = s.trails.map(t => {
+                const x2 = lerp(t.a[0], t.b[0], t.pr), y2 = lerp(t.a[1], t.b[1], t.pr);
+                return `<line x1="${t.a[0]}" y1="${t.a[1]}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${COL_PIED[t.f]}" stroke-width="12" stroke-dasharray="2 5" stroke-linecap="round" opacity="${(0.8 * t.op).toFixed(2)}"/>`;
+            }).join('');
+            $id('g-ghosts').innerHTML = s.ghosts.map(g => gPied(g.f, g.pos, g.labs.length > 1 ? g.labs.join('/') : g.labs[0], { op: g.op })).join('');
+            $id('g-feet').innerHTML = dessin ? '' : ['G', 'D'].map(f => {
+                const o = s.feet[f];
+                return gPied(f, o.pos, o.lab, { sc: 1 + 0.28 * o.lift });
+            }).join('');
+        }
+
+        function chargerPasMoteur(p, opts = {}) {
+            p = resoudrePas(p);
+            eng.pas = p;
+            eng.mode = 'lecture';
+            eng.tb = 0;
+            eng.playing = true;
+            eng.dessin = false;
+            eng.curBeat = -2;
+            if (opts.playlist) { eng.playlist = opts.playlist; eng.plIdx = opts.plIdx || 0; } else { eng.playlist = [p]; eng.plIdx = 0; }
+            eng.plLabel = eng.playlist.length > 1 ? ` (${eng.plIdx + 1}/${eng.playlist.length})` : '';
+            $id('anim-svg').classList.remove('creation');
+            $id('anim-transport').classList.remove('hidden');
+            $id('anim-label-nom').innerText = p.nom + eng.plLabel;
+            $id('btn-pause-anim').innerText = '⏸ Pause';
+            $id('btn-dessin').innerText = '🖼 Dessin';
+            dessinerStep(p.step);
+            const btnVoir = $id('btn-crea-voir');
+            if (btnVoir) btnVoir.innerText = '▶ Voir mon pas';
+            listeTemps(p);
+        }
+
+        function listeTemps(p) {
+            $id('anim-beats').innerHTML = p.frames.map((fr, k) => `
+                <div id="beat-${k}" onclick="allerAuTemps(${k})" class="flex gap-2 items-start rounded-lg px-2 py-1 cursor-pointer hover:bg-white/10 transition">
+                    <span class="font-black text-white w-6 shrink-0 text-center">${fr.t}</span>
+                    <span class="text-indigo-100">${cap(p.txt[k])}</span>
+                </div>`).join('');
+        }
+        function surlignerTemps(k) {
+            if (k === eng.curBeat) return;
+            eng.curBeat = k;
+            document.querySelectorAll('#anim-beats > div').forEach((el, i) => el.classList.toggle('beat-actif', i === k));
+        }
+
+        function tick(now) {
+            requestAnimationFrame(tick);
+            const dt = Math.min(now - (eng.last || now), 100);
+            eng.last = now;
+            const svg = $id('anim-svg');
+            if (!svg || !svg.getClientRects().length || eng.mode !== 'lecture' || !eng.pas) return;
+            const p = eng.pas, N = p.frames.length;
+            if (eng.playing && !eng.dessin) {
+                eng.tb += dt / (1000 * p.bt / eng.speed);
+                if (eng.tb >= N + 1) {
+                    eng.tb -= N + 1;
+                    if (eng.playlist && eng.playlist.length > 1) {
+                        const l = eng.playlist;
+                        const idx = (eng.plIdx + 1) % l.length;
+                        const keep = eng.tb;
+                        chargerPasMoteur(l[idx], { playlist: l, plIdx: idx });
+                        eng.tb = keep;
+                    }
+                }
+            }
+            dessinerEtat(etatScene(p, eng.tb, eng.dessin), eng.dessin);
+            surlignerTemps(eng.dessin || eng.tb >= N ? -1 : Math.floor(eng.tb));
+        }
+        requestAnimationFrame(tick);
+
+        function togglePauseAnimation() {
+            if (!eng.pas) return;
+            eng.dessin = false;
+            $id('btn-dessin').innerText = '🖼 Dessin';
+            eng.playing = !eng.playing;
+            $id('btn-pause-anim').innerText = eng.playing ? '⏸ Pause' : '▶ Lecture';
+        }
+        function basculerDessin() {
+            eng.dessin = !eng.dessin;
+            eng.playing = false;
+            $id('btn-dessin').innerText = eng.dessin ? '🎬 Animation' : '🖼 Dessin';
+            $id('btn-pause-anim').innerText = '▶ Lecture';
+            if (!eng.dessin) eng.tb = 0;
+        }
+        function changerVitesse(v) { eng.speed = parseFloat(v) || 1; }
+        function allerAuTemps(k) {
+            eng.dessin = false; eng.playing = false;
+            $id('btn-dessin').innerText = '🖼 Dessin';
+            $id('btn-pause-anim').innerText = '▶ Lecture';
+            eng.tb = k + DUREE_MOUVEMENT;
+        }
+        function allerAuTempsRelatif(d) {
+            const N = eng.pas.frames.length;
+            let k = eng.playing || eng.tb >= N ? -1 : Math.floor(eng.tb - DUREE_MOUVEMENT + 1e-6);
+            if (eng.playing) k = Math.floor(eng.tb) - 1;
+            k = Math.max(-1, Math.min(N - 1, k + d));
+            if (k < 0) { eng.dessin = false; eng.playing = false; eng.tb = 0; $id('btn-pause-anim').innerText = '▶ Lecture'; return; }
+            allerAuTemps(k);
+        }
+
+        // ====== CRÉATION D'UN PAS EN MANIPULANT LES PIEDS ======
+        function creaInit() {
+            crea.start = clone(START_DEFAUT);
+            crea.feet = clone(START_DEFAUT);
+            crea.prev = clone(START_DEFAUT);
+            crea.frames = [];
+            crea.sel = 'D';
+        }
+        creaInit();
+
+        function creaRendre() {
+            if (eng.mode !== 'creation') return;
+            dessinerStep(crea.step);
+            const st = { D: crea.start.D.slice(), G: crea.start.G.slice() };
+            const gh = [];
+            crea.frames.forEach(fr => fr.m.forEach(([f, x, y, r, tap]) => gh.push({ f, pos: [x, y, r, tap], lab: fr.t, op: 0.55 })));
+            $id('g-trails').innerHTML = '';
+            $id('g-ghosts').innerHTML = grouperFantomes(gh).map(g => gPied(g.f, g.pos, g.labs.join('/'), { op: g.op })).join('');
+            const ordre = ['D', 'G'].sort((a) => a === crea.sel ? 1 : -1);
+            $id('g-feet').innerHTML = ordre.map(f => gPied(f, crea.feet[f], f, { foot: true, sel: f === crea.sel })).join('');
+            $id('btn-sel-D').classList.toggle('ring-2', crea.sel === 'D');
+            $id('btn-sel-G').classList.toggle('ring-2', crea.sel === 'G');
+            $id('btn-sel-D').classList.toggle('ring-emerald-500', true);
+            $id('btn-sel-G').classList.toggle('ring-rose-500', true);
+            $id('btn-touche').innerText = `✋ Touche : ${crea.feet[crea.sel][3] === 1 ? 'oui' : 'non'}`;
+        }
+        function creaListe() {
+            const fake = { frames: crea.frames, txt: crea.frames.map(fr => autoTxt(fr, crea.step)) };
+            $id('anim-beats').innerHTML = crea.frames.length
+                ? fake.frames.map((fr, k) => `<div class="flex gap-2 items-start rounded-lg px-2 py-1"><span class="font-black text-white w-6 shrink-0 text-center">${fr.t}</span><span class="text-indigo-100">${cap(fake.txt[k])}</span></div>`).join('')
+                : `<div class="text-center text-indigo-300/80 py-1">Glisse les pieds, puis « Valider ce temps ».</div>`;
+        }
+        function basculerModeCreation() {
+            if (eng.mode === 'creation') {
+                // fermer le mode création → retour au pas sélectionné
+                $id('panneau-creation').classList.add('hidden');
+                $id('btn-mode-creation').innerText = '✨ Créer mon propre pas avec les pieds';
+                mettreAJourApercuPasSelectionne();
+                return;
+            }
+            entrerModeCreation();
+        }
+        function entrerModeCreation() {
+            eng.mode = 'creation';
+            eng.playing = false;
+            $id('panneau-creation').classList.remove('hidden');
+            $id('btn-mode-creation').innerText = '✖ Fermer la création';
+            $id('anim-svg').classList.add('creation');
+            $id('anim-transport').classList.add('hidden');
+            $id('anim-label-nom').innerText = 'Mon pas (à toi de jouer !)';
+            $id('btn-crea-voir').innerText = '▶ Voir mon pas';
+            $id('btn-dessin').innerText = '🖼 Dessin';
+            crea.step = $id('crea-avec-step').checked;
+            creaListe();
+            creaRendre();
+        }
+        function creaSelect(f) { crea.sel = f; creaRendre(); }
+        function creaRotation(d) {
+            if (eng.mode !== 'creation') return;
+            const o = crea.feet[crea.sel];
+            o[2] = ((o[2] + d) % 360 + 360) % 360;
+            if (o[2] > 180) o[2] -= 360;
+            creaRendre();
+        }
+        function creaToggleTouche() {
+            if (eng.mode !== 'creation') return;
+            const o = crea.feet[crea.sel];
+            o[3] = o[3] === 1 ? 0 : 1;
+            creaRendre();
+        }
+        function creaChangerStep(v) { crea.step = v; if (eng.mode === 'creation') { creaListe(); creaRendre(); } else if (eng.pas && eng.pas.custom) { eng.pas.step = v; dessinerStep(v); } }
+        function creaFixerDepart() {
+            if (eng.mode !== 'creation') return;
+            if (crea.frames.length) { alert("Le départ ne peut plus être changé : efface d'abord les temps déjà validés."); return; }
+            crea.start = { D: [crea.feet.D[0], crea.feet.D[1], crea.feet.D[2], 0], G: [crea.feet.G[0], crea.feet.G[1], crea.feet.G[2], 0] };
+            crea.prev = clone(crea.start);
+            crea.feet = clone(crea.start);
+            creaRendre();
+        }
+        function creaValiderTemps() {
+            if (eng.mode !== 'creation') return;
+            if (crea.frames.length >= 12) { alert("12 temps maximum pour un pas."); return; }
+            const m = ['D', 'G'].filter(f => {
+                const a = crea.feet[f], b = crea.prev[f];
+                return a[0] !== b[0] || a[1] !== b[1] || a[2] !== b[2] || a[3] === 1;
+            }).map(f => [f, Math.round(crea.feet[f][0]), Math.round(crea.feet[f][1]), Math.round(crea.feet[f][2]), crea.feet[f][3]]);
+            if (!m.length) { alert("Déplace ou tourne au moins un pied avant de valider ce temps."); return; }
+            crea.frames.push({ t: String(crea.frames.length + 1), m });
+            m.forEach(([f, x, y, r]) => { crea.prev[f] = [x, y, r, 0]; crea.feet[f] = [x, y, r, 0]; });
+            ['D', 'G'].forEach(f => { crea.feet[f][3] = 0; });
+            creaListe();
+            creaRendre();
+        }
+        function creaEtatApres(n) {
+            const st = clone(crea.start);
+            for (let i = 0; i < n; i++) crea.frames[i].m.forEach(([f, x, y, r]) => { st[f] = [x, y, r, 0]; });
+            return st;
+        }
+        function creaAnnuler() {
+            if (eng.mode !== 'creation') return;
+            if (!crea.frames.length) return;
+            crea.frames.pop();
+            const st = creaEtatApres(crea.frames.length);
+            crea.prev = clone(st);
+            crea.feet = clone(st);
+            creaListe();
+            creaRendre();
+        }
+        function creaReset() {
+            if (crea.frames.length && !confirm("Effacer tout ton pas ?")) return;
+            creaInit();
+            if (eng.mode !== 'creation') { entrerModeCreation(); return; }
+            creaListe();
+            creaRendre();
+        }
+        function creaConstruirePas(nom) {
+            return finaliserPas({
+                id: 'perso_' + Date.now(), nom: nom || 'Mon pas', cat: 'perso', custom: true,
+                frames: clone(crea.frames), start: clone(crea.start), step: crea.step, bt: 1, txt: []
+            });
+        }
+        function creaVoir() {
+            if (eng.mode === 'creation') {
+                if (!crea.frames.length) { alert("Valide au moins un temps pour voir ton pas en mouvement."); return; }
+                const p = creaConstruirePas($id('custom-pas-nom').value.trim() || 'Mon pas');
+                chargerPasMoteur(p);
+                $id('btn-crea-voir').innerText = '✏️ Modifier mon pas';
+            } else if (eng.pas && eng.pas.custom) {
+                entrerModeCreation();
+            } else {
+                alert("Valide d'abord quelques temps dans l'éditeur.");
+                entrerModeCreation();
+            }
+        }
+        function creaAjouterAuBloc() {
+            const nom = $id('custom-pas-nom').value.trim();
+            if (!nom) { alert("Donne un nom à ton pas."); return; }
+            if (!crea.frames.length) { alert("Valide au moins un temps avant d'ajouter ton pas au bloc."); return; }
+            const p = creaConstruirePas(nom);
+            pasBlocEnCours.push({ id: p.id, nom: p.nom, desc: p.desc, custom: true, frames: p.frames, start: p.start, step: p.step, bt: 1, cat: 'perso' });
+            renderPasBlocEnCours();
+            $id('custom-pas-nom').value = '';
+            creaInit();
+            if (eng.mode === 'creation') { creaListe(); creaRendre(); } else { entrerModeCreation(); }
+        }
+
+        // Glisser-déposer des pieds (souris et doigt)
+        (function initDrag() {
+            const svg = $id('anim-svg');
+            let drag = null;
+            const pt = (e) => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+            svg.addEventListener('pointerdown', (e) => {
+                if (eng.mode !== 'creation') return;
+                const el = e.target.closest('[data-foot]');
+                if (!el) return;
+                const f = el.getAttribute('data-foot');
+                const q = pt(e);
+                crea.sel = f;
+                drag = { f, dx: crea.feet[f][0] - q.x, dy: crea.feet[f][1] - q.y };
+                svg.setPointerCapture(e.pointerId);
+                svg.classList.add('drag');
+                creaRendre();
+                e.preventDefault();
+            });
+            svg.addEventListener('pointermove', (e) => {
+                if (!drag) return;
+                const q = pt(e);
+                const o = crea.feet[drag.f];
+                o[0] = Math.max(-185, Math.min(185, Math.round(q.x + drag.dx)));
+                o[1] = Math.max(-155, Math.min(155, Math.round(q.y + drag.dy)));
+                creaRendre();
+            });
+            const fin = () => { drag = null; svg.classList.remove('drag'); };
+            svg.addEventListener('pointerup', fin);
+            svg.addEventListener('pointercancel', fin);
+        })();
+
+        function mettreAJourApercuPasSelectionne() {
+            const id = $id('select-pas-doc').value;
+            const pas = PAS_DOCUMENT_STEP.find(p => p.id === id);
+            if (!pas) return;
+            $id('description-pas-doc').innerText = pas.desc;
+            chargerPasMoteur(pas);
+            if ($id('panneau-creation')) { $id('panneau-creation').classList.add('hidden'); $id('btn-mode-creation').innerText = '✨ Créer mon propre pas avec les pieds'; }
+        }
+
+        function ajouterPasSelectionneAuBloc() {
+            const id = $id('select-pas-doc').value;
+            const pas = PAS_DOCUMENT_STEP.find(p => p.id === id);
+            if (!pas) return;
+            pasBlocEnCours.push({ id: pas.id, nom: pas.nom, desc: pas.desc });
+            renderPasBlocEnCours();
+        }
+        function retirerPasDuBloc(index) { pasBlocEnCours.splice(index, 1); renderPasBlocEnCours(); }
+        function viderPasEnCours() { pasBlocEnCours = []; renderPasBlocEnCours(); }
+        function previsualiserPasBloc(index) {
+            const p = pasBlocEnCours[index];
+            if (p) { chargerPasMoteur(resoudrePas(p)); $id('panneau-creation').classList.add('hidden'); $id('btn-mode-creation').innerText = '✨ Créer mon propre pas avec les pieds'; }
+        }
+        function animerListePas(liste) {
+            const l = liste.map(resoudrePas);
+            if (!l.length) return;
+            chargerPasMoteur(l[0], { playlist: l, plIdx: 0 });
+            $id('panneau-creation').classList.add('hidden');
+            $id('btn-mode-creation').innerText = '✨ Créer mon propre pas avec les pieds';
+            $id('anim-svg').scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        function animerBloc(id) {
+            const bloc = getBlocsSauvegardes().find(b => b.id === id);
+            if (bloc) animerListePas(bloc.pas || []);
+        }
+        function animerBlocEnCours() { animerListePas(pasBlocEnCours); }
+
+        function renderPasBlocEnCours() {
+            const container = $id('pas-bloc-en-cours');
+            if (!pasBlocEnCours.length) {
+                container.innerHTML = `<span class="text-[11px] text-gray-400">Aucun pas ajouté pour l'instant.</span>`;
+                return;
+            }
+            container.innerHTML = pasBlocEnCours.map((p, idx) => `
+                <span onclick="previsualiserPasBloc(${idx})" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-btn bg-purple-100 text-purple-800 text-[11px] font-bold cursor-pointer hover:bg-purple-200 transition">
+                    🎬 ${p.nom}
+                    <button type="button" onclick="event.stopPropagation(); retirerPasDuBloc(${idx})" class="text-rose-600 font-black ml-1">×</button>
+                </span>
+            `).join('');
+        }
+
+        function getBlocsSauvegardes() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_BLOCS)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveBlocsSauvegardes(blocs) {
+            localStorage.setItem(STORAGE_KEY_BLOCS, JSON.stringify(blocs));
+        }
+
+        function getHistoriqueSeances() {
+            try {
+                return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORIQUE)) || [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveHistoriqueSeances(liste) {
+            localStorage.setItem(STORAGE_KEY_HISTORIQUE, JSON.stringify(liste));
+        }
+
+        function calculerFCMoyenne(series) {
+            if (!series || !series.length) return 0;
+            const total = series.reduce((acc, s) => acc + (Number(s.fc) || 0), 0);
+            return Math.round(total / series.length);
+        }
+
+        function afficherVueEleve(vue) {
+            document.getElementById('nav-eleve').classList.remove('hidden');
+            document.getElementById('step-config').classList.add('hidden');
+            document.getElementById('step-mes-blocs').classList.add('hidden');
+            document.getElementById('step-historique').classList.add('hidden');
+
+            ['seance', 'blocs', 'historique'].forEach(tab => {
+                const el = document.getElementById(`tab-${tab}`);
+                if (tab === vue) {
+                    el.className = 'py-2 px-3 rounded-btn text-xs font-black transition bg-purple-600 text-white shadow';
+                } else {
+                    el.className = 'py-2 px-3 rounded-btn text-xs font-black transition text-purple-700 hover:bg-purple-50';
+                }
+            });
+
+            if (vue === 'seance') {
+                document.getElementById('step-config').classList.remove('hidden');
+            } else if (vue === 'blocs') {
+                peuplerSelectPas();
+                renderPasBlocEnCours();
+                renderBlocs();
+                document.getElementById('step-mes-blocs').classList.remove('hidden');
+            } else if (vue === 'historique') {
+                renderHistorique();
+                document.getElementById('step-historique').classList.remove('hidden');
+            }
+        }
+
+        function ajouterBloc() {
+            const titre = document.getElementById('bloc-titre').value.trim();
+            const temps = document.getElementById('bloc-temps').value.trim() || "0'45";
+
+            if (!titre) {
+                alert("Donne un nom à ton bloc avant de l'enregistrer.");
+                return;
+            }
+            if (!pasBlocEnCours.length) {
+                alert("Ajoute au moins un pas du document ou un pas personnalisé dans ton bloc.");
+                return;
+            }
+
+            const blocs = getBlocsSauvegardes();
+            blocs.unshift({
+                id: Date.now(),
+                titre,
+                temps,
+                pas: [...pasBlocEnCours],
+                dateCreation: new Date().toLocaleDateString('fr-FR')
+            });
+            saveBlocsSauvegardes(blocs);
+
+            document.getElementById('bloc-titre').value = '';
+            pasBlocEnCours = [];
+            renderPasBlocEnCours();
+            renderBlocs();
+        }
+
+        function supprimerBloc(id) {
+            const blocs = getBlocsSauvegardes().filter(b => b.id !== id);
+            saveBlocsSauvegardes(blocs);
+            if (blocActif && blocActif.id === id) {
+                retirerBlocActif();
+            }
+            renderBlocs();
+        }
+
+        function utiliserBlocPourSeance(id) {
+            const bloc = getBlocsSauvegardes().find(b => b.id === id);
+            if (!bloc) return;
+            blocActif = bloc;
+            document.getElementById('bandeau-bloc-actif').classList.remove('hidden');
+            document.getElementById('nom-bloc-actif').innerText = bloc.titre;
+            afficherVueEleve('seance');
+            const inputTravail = document.getElementById('t-travail');
+            if (inputTravail && bloc.temps) {
+                inputTravail.value = bloc.temps;
+            }
+        }
+
+        function retirerBlocActif() {
+            blocActif = null;
+            document.getElementById('bandeau-bloc-actif').classList.add('hidden');
+            document.getElementById('nom-bloc-actif').innerText = '';
+        }
+
+        function renderBlocs() {
+            const container = document.getElementById('liste-blocs-container');
+            const blocs = getBlocsSauvegardes();
+
+            if (!blocs.length) {
+                container.innerHTML = `<div class="text-center text-xs text-gray-400 py-4 bg-gray-50 rounded-xl-custom">Aucun bloc enregistré pour le moment. Compose ton premier bloc ci-dessus !</div>`;
+                return;
+            }
+
+            container.innerHTML = blocs.map(b => {
+                const pasLabels = (b.pas || []).map(p => p.nom).join(' → ');
+                                return `
+                    <div class="p-3 rounded-xl-custom bg-purple-50/60 border border-purple-200 space-y-2">
+                        <div class="flex justify-between items-start gap-2">
+                            <div>
+                                <div class="text-xs font-black text-purple-900">${b.titre}</div>
+                                <div class="text-[11px] font-bold text-indigo-600">Temps travail : ${b.temps}</div>
+                            </div>
+                            <span class="text-[10px] text-gray-400">${b.dateCreation}</span>
+                        </div>
+                        <div class="text-[11px] text-gray-700 font-semibold">Pas : ${pasLabels}</div>
+                        <div class="flex flex-wrap gap-2 pt-1">
+                            <button type="button" onclick="utiliserBlocPourSeance(${b.id})" class="flex-1 py-1.5 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-btn text-[11px] transition">
+                                ▶ Utiliser en séance
+                            </button>
+                            <button type="button" onclick="animerBloc(${b.id})" class="px-3 py-1.5 bg-indigo-100 hover:bg-indigo-200 text-indigo-800 font-bold rounded-btn text-[11px] transition">
+                                🎬 Animer
+                            </button>
+                            <button type="button" onclick="supprimerBloc(${b.id})" class="px-3 py-1.5 bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold rounded-btn text-[11px] transition">
+                                Supprimer
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function enregistrerSeanceDansHistorique(bilanGlobal) {
+            const historique = getHistoriqueSeances();
+            historique.unshift({
+                id: Date.now(),
+                date: new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+                bilan: bilanGlobal
+            });
+            saveHistoriqueSeances(historique);
+        }
+
+        function renderHistorique() {
+            const container = document.getElementById('liste-historique-container');
+            const resumeEl = document.getElementById('resume-progression-container');
+            const historique = getHistoriqueSeances();
+            document.getElementById('detail-seance-archivee').classList.add('hidden');
+
+            if (!historique.length) {
+                resumeEl.innerHTML = `<div class="font-bold">📈 Progression :</div><div class="text-gray-600">Termine une première séance pour voir ta FC moyenne et ton évolution.</div>`;
+                container.innerHTML = `<div class="text-center text-xs text-gray-400 py-4 bg-gray-50 rounded-xl-custom">Aucune séance terminée pour l'instant. Tes bilans apparaîtront ici automatiquement.</div>`;
+                return;
+            }
+
+            const derniere = historique[0];
+            const fcMoyDerniere = calculerFCMoyenne(derniere.bilan.ser);
+            const dernierRessenti = derniere.bilan.ser.length ? derniere.bilan.ser[derniere.bilan.ser.length - 1].r : '-';
+
+            let deltaText = '';
+            if (historique.length > 1) {
+                const precedente = historique[1];
+                const fcMoyPrec = calculerFCMoyenne(precedente.bilan.ser);
+                const diff = fcMoyDerniere - fcMoyPrec;
+                const signe = diff > 0 ? `+${diff}` : `${diff}`;
+                deltaText = ` • Écart FC vs séance précédente : <b>${signe} bpm</b>`;
+            }
+
+            resumeEl.innerHTML = `
+                <div class="font-black text-indigo-900">📈 Progression (${historique.length} séance(s))</div>
+                <div>Dernière FC moyenne : <b>${fcMoyDerniere} bpm</b>${deltaText}</div>
+                <div>Dernier ressenti : <b>${dernierRessenti}</b></div>
+            `;
+
+            container.innerHTML = historique.map(item => {
+                const cfg = item.bilan.cfg;
+                const nbSeries = item.bilan.ser.length;
+                const fcMoy = calculerFCMoyenne(item.bilan.ser);
+                const dernierRess = nbSeries ? item.bilan.ser[nbSeries - 1].r : '-';
+                return `
+                    <div class="p-3 rounded-xl-custom bg-purple-50/60 border border-purple-200 flex items-center justify-between gap-2">
+                        <div>
+                            <div class="text-xs font-black text-purple-900">${item.date} — ${cfg.p}</div>
+                            <div class="text-[11px] text-gray-600">Mobile : <b class="uppercase">${cfg.m}</b> • FC moy : <b>${fcMoy} bpm</b> • Ressenti : <b>${dernierRess}</b></div>
+                            ${cfg.bloc ? `<div class="text-[10px] text-indigo-600 font-bold">Bloc : ${cfg.bloc}</div>` : ''}
+                        </div>
+                        <button type="button" onclick="ouvrirDetailArchive(${item.id})" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-btn text-[11px] shrink-0 transition">
+                            Voir
+                        </button>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function ouvrirDetailArchive(id) {
+            const item = getHistoriqueSeances().find(h => h.id === id);
+            if (!item) return;
+
+            document.getElementById('titre-seance-archivee').innerText = `Séance du ${item.date} — ${item.bilan.cfg.p}`;
+            const rows = item.bilan.ser.map(s => `
+                <div class="p-2.5 bg-white rounded-xl-custom border border-purple-100">
+                    <div class="flex justify-between font-bold text-purple-900">
+                        <span>Série ${s.s}</span>
+                        <span>${s.em} ${s.fc} bpm (${s.st})</span>
+                    </div>
+                    <div class="text-gray-700 mt-0.5">Ressenti : <b>${s.r}</b> • Pouvoir : <b>${s.pow}</b></div>
+                    ${s.se ? `<div class="italic text-gray-500 mt-0.5">"${s.se}"</div>` : ''}
+                    ${s.bg ? `<div class="mt-1 pt-1 border-t border-gray-100"><b>Bilan :</b> ${s.bg}</div>` : ''}
+                    ${s.mod ? `<div><b>Modifications :</b> ${s.mod}</div>` : ''}
+                </div>
+            `).join('');
+
+            document.getElementById('contenu-seance-archivee').innerHTML = rows;
+            document.getElementById('detail-seance-archivee').classList.remove('hidden');
+        }
+
+        function fermerDetailArchive() {
+            document.getElementById('detail-seance-archivee').classList.add('hidden');
+        }
+
+        function telechargerFichier(contenu, nomFichier, mimeType) {
+            const blob = new Blob([contenu], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = nomFichier;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function exporterHistoriqueJSON() {
+            const historique = getHistoriqueSeances();
+            if (!historique.length) {
+                alert("Aucune séance à exporter.");
+                return;
+            }
+            telechargerFichier(JSON.stringify(historique, null, 2), 'STEP_historique_seances.json', 'application/json;charset=utf-8');
+        }
+
+        function exporterHistoriqueCSV() {
+            const historique = getHistoriqueSeances();
+            if (!historique.length) {
+                alert("Aucune séance à exporter.");
+                return;
+            }
+            const headers = ['Date', 'Prenom', 'Sexe', 'Age', 'Mobile', 'Bloc', 'Serie', 'Pulsations_15s', 'FC_bpm', 'Statut_FC', 'Ressenti', 'Pouvoir', 'Sensations', 'Bilan_global', 'Modifications'];
+            const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+
+            const lignes = [headers.map(escapeCsv).join(';')];
+            historique.forEach(item => {
+                const cfg = item.bilan.cfg || {};
+                (item.bilan.ser || []).forEach(s => {
+                    lignes.push([
+                        item.date,
+                        cfg.p || '',
+                        cfg.sexe || '',
+                        cfg.age || '',
+                        cfg.m || '',
+                        cfg.bloc || '',
+                        s.s,
+                        s.p15,
+                        s.fc,
+                        s.st,
+                        s.r,
+                        s.pow,
+                        s.se || '',
+                        s.bg || '',
+                        s.mod || ''
+                    ].map(escapeCsv).join(';'));
+                });
+            });
+
+            telechargerFichier('\uFEFF' + lignes.join('\n'), 'STEP_historique_seances.csv', 'text/csv;charset=utf-8');
+        }
 
         function jouerSon(frequence = 440, duree = 200, type = 'sine') {
             try {
@@ -349,11 +1455,13 @@
                 }
             });
 
+            calculerFCCibleAuto();
+
             const container = document.getElementById('param-filiere');
             if(mobile === 'intensite') {
                 container.innerHTML = `
                     <div class="grid grid-cols-2 gap-2">
-                        <div><label class="block text-[10px] font-bold text-gray-600">Travail (ex: 0'30)</label><input type="text" id="t-travail" value="0'30" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
+                        <div><label class="block text-[10px] font-bold text-gray-600">Travail (ex: 0'30)</label><input type="text" id="t-travail" value="${blocActif ? blocActif.temps : "0'30"}" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                         <div><label class="block text-[10px] font-bold text-gray-600">Récup. Active (ex: 0'15)</label><input type="text" id="t-recup-active" value="0'15" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                         <div><label class="block text-[10px] font-bold text-gray-600">Nbr Répétitions</label><input type="number" id="nbr-rep" value="4" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                         <div><label class="block text-[10px] font-bold text-gray-600">Récup. Totale (ex: 1'00)</label><input type="text" id="t-recup-totale" value="1'00" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
@@ -363,21 +1471,28 @@
             } else {
                 container.innerHTML = `
                     <div class="grid grid-cols-2 gap-2">
-                        <div><label class="block text-[10px] font-bold text-gray-600">Travail (ex: 0'45)</label><input type="text" id="t-travail" value="0'45" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
+                        <div><label class="block text-[10px] font-bold text-gray-600">Travail (ex: 0'45)</label><input type="text" id="t-travail" value="${blocActif ? blocActif.temps : "0'45"}" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                         <div><label class="block text-[10px] font-bold text-gray-600">Nbr Séries</label><input type="number" id="nbr-series" value="3" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                         <div class="col-span-2"><label class="block text-[10px] font-bold text-gray-600">Récup. Totale inter-séries (ex: 1'00)</label><input type="text" id="t-recup-totale" value="1'00" class="w-full p-2 bg-white rounded-btn text-center font-bold text-purple-700 border border-purple-200"></div>
                     </div>
                 `;
             }
         }
+        setSexe('F');
         setMobile('motricite');
 
         function validerConfig() {
             const prenom = document.getElementById('eleve-prenom').value.trim();
             if(!prenom) { alert("Entre ton prénom s'il te plaît !"); return; }
 
+            const age = parseInt(document.getElementById('eleve-age').value) || 15;
+            const fcReserve = (sexeActif === 'F' ? 226 : 220) - age;
+
             configEleve = {
                 p: prenom,
+                sexe: sexeActif,
+                age: age,
+                fcReserve: fcReserve,
                 m: mobileActif,
                 min: parseInt(document.getElementById('fc-min').value),
                 max: parseInt(document.getElementById('fc-max').value),
@@ -385,12 +1500,14 @@
                 nS: parseInt(document.getElementById('nbr-series').value),
                 tRA: document.getElementById('t-recup-active') ? convertirTempsEnSecondes(document.getElementById('t-recup-active').value) : 15,
                 nR: document.getElementById('nbr-rep') ? parseInt(document.getElementById('nbr-rep').value) : 4,
-                tRT: convertirTempsEnSecondes(document.getElementById('t-recup-totale').value)
+                tRT: convertirTempsEnSecondes(document.getElementById('t-recup-totale').value),
+                bloc: blocActif ? blocActif.titre : null
             };
 
             serieActuelle = 1;
             pouvoirActuel = 'Aucun';
             historiqueSeries = [];
+            document.getElementById('nav-eleve').classList.add('hidden');
             activerAntiVeille();
             lancerSequenceDecompteAvantTravail();
         }
@@ -406,7 +1523,6 @@
             });
         }
 
-        // --- DÉCOMPTE 5s AVANT TRAVAIL ---
         function lancerSequenceDecompteAvantTravail() {
             document.getElementById('step-config').classList.add('hidden');
             document.getElementById('step-recup-totale').classList.add('hidden');
@@ -418,7 +1534,10 @@
             let decompte = 5;
             const cercle = document.getElementById('cercle-decompte');
             document.getElementById('affichage-statut').innerText = "Prépare-toi !";
-            document.getElementById('info-details-chrono').innerText = pouvoirActuel !== 'Aucun' ? `⚡ Pouvoir actif : ${pouvoirActuel}` : '';
+            const infos = [];
+            if (configEleve.bloc) infos.push(`🧱 ${configEleve.bloc}`);
+            if (pouvoirActuel !== 'Aucun') infos.push(`⚡ Pouvoir : ${pouvoirActuel}`);
+            document.getElementById('info-details-chrono').innerText = infos.join(' • ');
             cercle.innerText = formatMss(decompte);
             cercle.className = "w-48 h-48 mx-auto bg-amber-400 text-white rounded-full flex items-center justify-center text-5xl font-black shadow-inner animate-pulse";
 
@@ -527,7 +1646,6 @@
             }
         }
 
-        // --- RÉCUPÉRATION TOTALE (Séries intermédiaires) ---
         function lancerRecupTotaleGlobale() {
             document.getElementById('step-chrono').classList.add('hidden');
             document.getElementById('step-recup-totale').classList.remove('hidden');
@@ -604,6 +1722,15 @@
         }
 
         function evaluerStatutFC(fcBpm, min, max) {
+            if (configEleve.m === 'intensite') {
+                if (fcBpm >= min) {
+                    return { statut: 'Dans la zone cible (80% et +)', classeBg: 'bg-emerald-100 text-emerald-900 border-emerald-300', emoji: '🟢' };
+                } else if (fcBpm >= min - 5) {
+                    return { statut: 'Proche de la cible (à 5 bpm)', classeBg: 'bg-amber-100 text-amber-900 border-amber-300', emoji: '🟡' };
+                } else {
+                    return { statut: 'Sous la zone cible (< 80%)', classeBg: 'bg-rose-100 text-rose-900 border-rose-300', emoji: '🔴' };
+                }
+            }
             if (fcBpm >= min && fcBpm <= max) {
                 return { statut: 'Dans la zone cible', classeBg: 'bg-emerald-100 text-emerald-900 border-emerald-300', emoji: '🟢' };
             } else if ((fcBpm >= min - 5 && fcBpm < min) || (fcBpm > max && fcBpm <= max + 5)) {
@@ -651,7 +1778,6 @@
             }
         }
 
-        // --- BILAN FINAL DIRECT (Dernière série) ---
         function lancerBilanFinalDirect() {
             document.getElementById('step-chrono').classList.add('hidden');
             document.getElementById('step-bilan-final-direct').classList.remove('hidden');
@@ -693,7 +1819,6 @@
             afficherBilanFinalFinal();
         }
 
-        // --- BILAN FINAL & QR CODE / PDF ---
         function afficherBilanFinalFinal() {
             document.getElementById('step-chrono').classList.add('hidden');
             document.getElementById('step-recup-totale').classList.add('hidden');
@@ -705,12 +1830,19 @@
                 ser: historiqueSeries
             };
 
+            enregistrerSeanceDansHistorique(bilanGlobal);
+
+            const libelleZone = configEleve.m === 'intensite'
+                ? `${configEleve.min} bpm et + (80% et +)`
+                : `${configEleve.min} - ${configEleve.max} bpm`;
+
             let htmlBilan = `
                 <div style="font-size: 13px; font-weight: bold; color: #4c1d95; border-bottom: 2px solid #ddd6fe; padding-bottom: 4px; margin-bottom: 8px;">
-                    👤 ${configEleve.p} — Mobile : <span style="text-transform: uppercase;">${configEleve.m}</span>
+                    👤 ${configEleve.p} (${configEleve.sexe}, ${configEleve.age} ans) — Mobile : <span style="text-transform: uppercase;">${configEleve.m}</span>
                 </div>
                 <div style="font-size: 11px; color: #4b5563; margin-bottom: 8px;">
-                    🎯 Cible FC : <b>${configEleve.min} - ${configEleve.max} bpm</b>
+                    ❤️ FC réserve : <b>${configEleve.fcReserve} bpm</b> • 🎯 Cible FC : <b>${libelleZone}</b>
+                    ${configEleve.bloc ? `<br>🧱 Bloc : <b>${configEleve.bloc}</b>` : ''}
                 </div>
             `;
 
@@ -718,7 +1850,7 @@
                 let bgStyle = "background-color: #ecfdf5; color: #065f46; border: 1px solid #10b981;";
                 if(s.st.includes('Proche')) {
                     bgStyle = "background-color: #fffbeb; color: #92400e; border: 1px solid #f59e0b;";
-                } else if(s.st.includes('Hors')) {
+                } else if(s.st.includes('Hors') || s.st.includes('Sous')) {
                     bgStyle = "background-color: #fff1f2; color: #9f1239; border: 1px solid #e11d48;";
                 }
 
@@ -738,11 +1870,6 @@
             });
 
             document.getElementById('pdf-export-content').innerHTML = htmlBilan;
-
-            // Génération de l'image du QR Code via l'API publique fiable de QR Server
-            const qrData = encodeURIComponent(JSON.stringify(bilanGlobal));
-            const qrContainer = document.getElementById("qrcode");
-            qrContainer.innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${qrData}" alt="QR Code Bilan" class="mx-auto rounded-lg shadow-md">`;
         }
 
         function telechargerPDF() {
@@ -761,55 +1888,8 @@
             if(wakeLock !== null) wakeLock.release().then(() => { wakeLock = null; });
             if(timerRecupGlobal) clearInterval(timerRecupGlobal);
             document.getElementById('step-final').classList.add('hidden');
-            document.getElementById('step-config').classList.remove('hidden');
+            afficherVueEleve('seance');
         }
-
-        // --- MODE ENSEIGNANT ---
-        function basculerModeEnseignant() {
-            if(timerRecupGlobal) clearInterval(timerRecupGlobal);
-            document.getElementById('step-config').classList.add('hidden');
-            document.getElementById('step-chrono').classList.add('hidden');
-            document.getElementById('step-recup-totale').classList.add('hidden');
-            document.getElementById('step-bilan-final-direct').classList.add('hidden');
-            document.getElementById('step-final').classList.add('hidden');
-            document.getElementById('step-enseignant').classList.remove('hidden');
-
-            if(!html5QrCodeScanner) {
-                html5QrCodeScanner = new Html5QrcodeScanner("reader", { fps: 10, qrbox: 250 });
-                html5QrCodeScanner.render(onScanSuccess, onScanError);
-            }
-        }
-
-        function fermerModeEnseignant() {
-            if(html5QrCodeScanner) {
-                html5QrCodeScanner.clear().catch(error => { console.error("Erreur clear", error); });
-                html5QrCodeScanner = null;
-            }
-            document.getElementById('step-enseignant').classList.add('hidden');
-            document.getElementById('step-config').classList.remove('hidden');
-        }
-
-        function onScanSuccess(decodedText, decodedResult) {
-            try {
-                const data = JSON.parse(decodedText);
-                document.getElementById('resultat-flash').classList.remove('hidden');
-                document.getElementById('flash-titre').innerText = `Élève : ${data.cfg.p} (${data.cfg.m.toUpperCase()})`;
-                
-                let htmlContent = `<b>Cible FC :</b> ${data.cfg.min}-${data.cfg.max} bpm<br>`;
-                data.ser.forEach(s => {
-                    htmlContent += `<div class="mt-1 border-t border-purple-100 pt-1"><strong>Série ${s.s} :</strong> Pulsations: ${s.p15} (soit <b>${s.fc} bpm</b>) -> ${s.em} ${s.st}<br>Ressenti: ${s.r} | Pouvoir: ${s.pow}<br><em>Sensations:</em> ${s.se || 'Aucune'}`;
-                    if(s.bg) htmlContent += `<br><strong>Bilan :</strong> ${s.bg}`;
-                    if(s.mod) htmlContent += `<br><strong>Modifs :</strong> ${s.mod}`;
-                    htmlContent += `</div>`;
-                });
-                document.getElementById('flash-contenu').innerHTML = htmlContent;
-                jouerSon(800, 150);
-            } catch(e) {
-                alert("QR code invalide ou non reconnu par cette application.");
-            }
-        }
-
-        function onScanError(errorMessage) {}
     </script>
 </body>
 </html>
