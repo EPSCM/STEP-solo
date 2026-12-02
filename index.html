@@ -310,6 +310,15 @@
                 </button>
             </div>
 
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="exporterSauvegardeComplete()" class="py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-btn text-xs shadow transition">🗂 Sauvegarde complète</button>
+                <label class="py-2 px-3 bg-white border-2 border-indigo-300 text-indigo-700 font-bold rounded-btn text-xs shadow-sm text-center cursor-pointer hover:bg-indigo-50 transition">
+                    📥 Importer
+                    <input type="file" accept="application/json,.json" class="hidden" onchange="importerSauvegarde(this)">
+                </label>
+            </div>
+            <p class="text-[10px] text-center text-gray-400">✅ Tes blocs et bilans sont enregistrés automatiquement sur cet appareil (même après fermeture). Pense à exporter une sauvegarde de temps en temps.</p>
+
             <div id="liste-historique-container" class="space-y-2">
                 <!-- Injecté par JS -->
             </div>
@@ -576,6 +585,8 @@
                 txt: ["accroupi, mains au sol", "jambes en arrière : planche", "reviens accroupi", "extension : saut"] }),
             mk('iceman', 'Iceman', 'sol_renfo', [F(1, Dm(60, 0), Gm(-5, -12)), F(2, Gm(-60, 0), Dm(5, -12))], { step: false, start: { D: [22, 0, 0, 0], G: [-22, 0, 0, 0] }, txt: ["patineur : pousse sur la gauche, glisse à droite", "patineur : pousse sur la droite, glisse à gauche"] })
         ];
+
+        window.addEventListener('DOMContentLoaded', () => { restaurerSauvegardes(); });
 
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
@@ -1095,28 +1106,76 @@
             `).join('');
         }
 
-        function getBlocsSauvegardes() {
-            try {
-                return JSON.parse(localStorage.getItem(STORAGE_KEY_BLOCS)) || [];
-            } catch (e) {
-                return [];
+        // ====== STOCKAGE DURABLE : localStorage + copie IndexedDB (restauration automatique) ======
+        const IDB_NOM = 'step_eps_db', IDB_STORE = 'kv';
+        function idbOuvrir() {
+            return new Promise((res, rej) => {
+                if (!window.indexedDB) return rej(new Error('IndexedDB indisponible'));
+                const req = indexedDB.open(IDB_NOM, 1);
+                req.onupgradeneeded = () => req.result.createObjectStore(IDB_STORE);
+                req.onsuccess = () => res(req.result);
+                req.onerror = () => rej(req.error);
+            });
+        }
+        function idbEcrire(cle, valeur) {
+            idbOuvrir().then(db => { const tx = db.transaction(IDB_STORE, 'readwrite'); tx.objectStore(IDB_STORE).put(valeur, cle); tx.oncomplete = () => db.close(); }).catch(() => {});
+        }
+        function idbLire(cle) {
+            return idbOuvrir().then(db => new Promise((res) => {
+                const r = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(cle);
+                r.onsuccess = () => { res(r.result || null); db.close(); };
+                r.onerror = () => { res(null); db.close(); };
+            })).catch(() => null);
+        }
+        function lireListe(cle) {
+            try { const v = JSON.parse(localStorage.getItem(cle)); return Array.isArray(v) ? v : []; } catch (e) { return []; }
+        }
+        function ecrireListe(cle, liste) {
+            const json = JSON.stringify(liste);
+            try { localStorage.setItem(cle, json); } catch (e) { console.warn('localStorage plein ou indisponible', e); }
+            idbEcrire(cle, json);
+        }
+        async function restaurerSauvegardes() {
+            let restaure = false;
+            for (const cle of [STORAGE_KEY_BLOCS, STORAGE_KEY_HISTORIQUE]) {
+                if (lireListe(cle).length) { idbEcrire(cle, localStorage.getItem(cle)); continue; }
+                const copie = await idbLire(cle);
+                if (copie) {
+                    try { if (JSON.parse(copie).length) { localStorage.setItem(cle, copie); restaure = true; } } catch (e) {}
+                }
             }
+            if (restaure) { renderBlocs(); renderHistorique(); }
+            try { if (navigator.storage && navigator.storage.persist) await navigator.storage.persist(); } catch (e) {}
         }
 
-        function saveBlocsSauvegardes(blocs) {
-            localStorage.setItem(STORAGE_KEY_BLOCS, JSON.stringify(blocs));
-        }
+        function getBlocsSauvegardes() { return lireListe(STORAGE_KEY_BLOCS); }
+        function saveBlocsSauvegardes(blocs) { ecrireListe(STORAGE_KEY_BLOCS, blocs); }
+        function getHistoriqueSeances() { return lireListe(STORAGE_KEY_HISTORIQUE); }
+        function saveHistoriqueSeances(liste) { ecrireListe(STORAGE_KEY_HISTORIQUE, liste); }
 
-        function getHistoriqueSeances() {
-            try {
-                return JSON.parse(localStorage.getItem(STORAGE_KEY_HISTORIQUE)) || [];
-            } catch (e) {
-                return [];
-            }
+        // Sauvegarde complète (blocs + séances) : export / import d'un fichier
+        function exporterSauvegardeComplete() {
+            const data = { app: 'step_eps', version: 1, exporteLe: new Date().toISOString(), blocs: getBlocsSauvegardes(), historique: getHistoriqueSeances() };
+            telechargerFichier(JSON.stringify(data, null, 2), `Sauvegarde_STEP_${new Date().toISOString().slice(0, 10)}.json`, 'application/json');
         }
-
-        function saveHistoriqueSeances(liste) {
-            localStorage.setItem(STORAGE_KEY_HISTORIQUE, JSON.stringify(liste));
+        function importerSauvegarde(input) {
+            const fichier = input.files && input.files[0];
+            if (!fichier) return;
+            const lecteur = new FileReader();
+            lecteur.onload = () => {
+                try {
+                    const data = JSON.parse(lecteur.result);
+                    const blocsIn = Array.isArray(data) ? [] : (data.blocs || []);
+                    const histIn = Array.isArray(data) ? data : (data.historique || []);
+                    const fusion = (actuel, nouveau) => { const ids = new Set(actuel.map(x => x.id)); return [...actuel, ...nouveau.filter(x => x && !ids.has(x.id))]; };
+                    saveBlocsSauvegardes(fusion(getBlocsSauvegardes(), blocsIn));
+                    saveHistoriqueSeances(fusion(getHistoriqueSeances(), histIn).sort((a, b) => b.id - a.id));
+                    renderBlocs(); renderHistorique();
+                    alert(`Sauvegarde importée : ${blocsIn.length} bloc(s) et ${histIn.length} séance(s) lus.`);
+                } catch (e) { alert("Ce fichier n'est pas une sauvegarde STEP valide."); }
+                input.value = '';
+            };
+            lecteur.readAsText(fichier);
         }
 
         function calculerFCMoyenne(series) {
@@ -1247,14 +1306,23 @@
             }).join('');
         }
 
-        function enregistrerSeanceDansHistorique(bilanGlobal) {
+        let idSeanceEnCours = null;
+        function enregistrerSeanceDansHistorique(bilanGlobal, partielle = false) {
             const historique = getHistoriqueSeances();
-            historique.unshift({
-                id: Date.now(),
-                date: new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
-                bilan: bilanGlobal
-            });
+            if (!idSeanceEnCours) idSeanceEnCours = Date.now();
+            const existant = historique.findIndex(h => h.id === idSeanceEnCours);
+            const fiche = {
+                id: idSeanceEnCours,
+                date: existant >= 0 ? historique[existant].date : new Date().toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+                partielle: partielle,
+                bilan: JSON.parse(JSON.stringify(bilanGlobal))
+            };
+            if (existant >= 0) historique[existant] = fiche; else historique.unshift(fiche);
             saveHistoriqueSeances(historique);
+        }
+        // Appelé après chaque série : la fiche est conservée même si la page est fermée en cours de séance
+        function sauverSeanceEnCours() {
+            enregistrerSeanceDansHistorique({ cfg: configEleve, ser: historiqueSeries }, true);
         }
 
         function renderHistorique() {
@@ -1296,7 +1364,7 @@
                 return `
                     <div class="p-3 rounded-xl-custom bg-purple-50/60 border border-purple-200 flex items-center justify-between gap-2">
                         <div>
-                            <div class="text-xs font-black text-purple-900">${item.date} — ${cfg.p}</div>
+                            <div class="text-xs font-black text-purple-900">${item.date} — ${cfg.p}${item.partielle ? ' <span class="text-[10px] font-bold text-amber-600 bg-amber-100 px-1.5 py-0.5 rounded-btn">⏳ séance interrompue</span>' : ''}</div>
                             <div class="text-[11px] text-gray-600">Mobile : <b class="uppercase">${cfg.m}</b> • FC moy : <b>${fcMoy} bpm</b> • Ressenti : <b>${dernierRess}</b></div>
                             ${cfg.bloc ? `<div class="text-[10px] text-indigo-600 font-bold">Bloc : ${cfg.bloc}</div>` : ''}
                         </div>
@@ -1507,6 +1575,7 @@
             serieActuelle = 1;
             pouvoirActuel = 'Aucun';
             historiqueSeries = [];
+            idSeanceEnCours = Date.now();
             document.getElementById('nav-eleve').classList.add('hidden');
             activerAntiVeille();
             lancerSequenceDecompteAvantTravail();
@@ -1759,6 +1828,7 @@
             };
 
             historiqueSeries.push(donneesSerie);
+            sauverSeanceEnCours();
 
             document.getElementById('bloc-saisie-bilan').classList.add('hidden');
             document.getElementById('bloc-choix-pouvoir').classList.remove('hidden');
@@ -1830,7 +1900,8 @@
                 ser: historiqueSeries
             };
 
-            enregistrerSeanceDansHistorique(bilanGlobal);
+            enregistrerSeanceDansHistorique(bilanGlobal, false);
+            idSeanceEnCours = null;
 
             const libelleZone = configEleve.m === 'intensite'
                 ? `${configEleve.min} bpm et + (80% et +)`
